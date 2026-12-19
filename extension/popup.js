@@ -159,9 +159,14 @@ function isBenignMessageError(message = '') {
   return /message port closed before a response was received/i.test(message);
 }
 
+let renderedStatus;
 function updateStatus() {
   chrome.storage.local.get(['currentActivity'], (result) => {
     const activity = result.currentActivity;
+    const identity = JSON.stringify([activity?.platform, activity?.activityName, activity?.details,
+      activity?.state, activity?.largeImageKey, activity?.thumbnailUrl]);
+    if (identity === renderedStatus) return;
+    renderedStatus = identity;
     if (!activity) {
       statusDiv.classList.add('empty');
       statusDiv.textContent = '';
@@ -228,11 +233,11 @@ function updateSelectedTabLabel() {
     if (selectedTabId === null) {
       const activeActivity = activities.find(activity => activity.isActiveTab);
       if (activeActivity) {
-        selectedTabLabel.textContent = `Auto: current tab - ${activeActivity.tabTitle || activeActivity.platform || 'Detected activity'}`;
+        selectedTabLabel.textContent = `Auto · ${activeActivity.platform || 'Current tab'}`;
         return;
       }
 
-      selectedTabLabel.textContent = 'Auto: waiting for the current tab, then falling back to recent activity';
+      selectedTabLabel.textContent = result.currentActivity ? 'Auto · ' + result.currentActivity.platform : 'Auto · Waiting for activity';
       return;
     }
 
@@ -266,7 +271,7 @@ function updateRpcHealthBadge() {
 
     if (backendStatus !== 'connected') {
       rpcHealthBadge.classList.add('disconnected');
-      rpcHealthText.textContent = 'Backend offline';
+      rpcHealthText.textContent = 'Companion offline';
       renderSetupChecklist(backendStatus, rpcStatus, versionInfo);
       return;
     }
@@ -480,6 +485,8 @@ function makeFallbackIcon(platform = 'Activity') {
 }
 
 function siteIconKey(platform = '') {
+  const bundled = String(platform).match(/\/site-icons\/([a-z0-9-]+)\.png(?:[?#].*)?$/i);
+  if (bundled) return bundled[1].toLowerCase();
   const normalized = String(platform)
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
@@ -641,9 +648,19 @@ settingsBtn.addEventListener('click', async () => {
   }
 });
 
-reconnectBtn.addEventListener('click', () => {
-  sendRuntimeMessage({ action: 'refreshBackendHealth' });
-  showToast('Checking companion connection');
+reconnectBtn.addEventListener('click', async () => {
+  reconnectBtn.disabled = true;
+  reconnectBtn.textContent = 'Connecting…';
+  try {
+    const result = await chrome.runtime.sendMessage({ action: 'reconnectDiscord' });
+    showToast(result?.ok ? 'Discord reconnected' : result?.reason || 'Could not reconnect');
+  } catch {
+    showToast('Reload the extension and try again.');
+  } finally {
+    reconnectBtn.disabled = false;
+    reconnectBtn.textContent = 'Reconnect';
+    updateRpcHealthBadge();
+  }
 });
 
 refreshBtn.addEventListener('click', () => {

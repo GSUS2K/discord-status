@@ -178,3 +178,17 @@
   margin: 0 12px 12px;
   font-size: 9px;
 }
+
+.popover .header { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; padding: 12px; }
+.popover .brand-lockup { min-width: 0; gap: 8px; }
+.popover .header h1 { font-size: 16px; line-height: 1.18; white-space: normal; }
+.popover .header .subtle { display: none; }
+.popover .header .logo { width: 32px; height: 32px; }
+@media (max-width: 400px) { .popover .header .logo { display: none; } }
+.popover .header-action { padding: 7px 10px; min-height: 36px; height: auto; }
+.popover #reconnect { background: #275dc0; color: white; border: 1px solid #619bff; }
+.popover .controls { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.popover .controls .btn, .popover .utility-grid .btn { height: auto; min-height: 38px; white-space: normal; }
+.popover .content .quick-tools { margin: 0; }
+.popover .activity-meta, .popover #rpcError { overflow-wrap: anywhere; }
+.popover .inbox-list { max-height: none; overflow: visible; }

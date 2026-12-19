@@ -571,8 +571,8 @@ function createVideoActivity({ platform, titleSelectors, titleFallbacks, largeIm
 }
 
 function getMediaInfo(selector) {
-  const media = document.querySelector(selector);
-  const isPlaying = media ? !media.paused : true;
+  const media = primaryMedia(selector);
+  const isPlaying = media ? !media.paused && !media.ended : navigator.mediaSession?.playbackState !== 'paused';
   const currentTime = media && Number.isFinite(media.currentTime) ? Math.max(0, media.currentTime) : 0;
   const duration = media && Number.isFinite(media.duration) ? Math.max(0, media.duration) : 0;
 
@@ -716,24 +716,13 @@ function getThumbnailUrl() {
   const candidates = [
     ...getMediaSessionArtwork(),
     document.querySelector('video[poster]')?.poster,
-    getStructuredImage(),
-    getVisibleMediaImage(),
+    structuredCover(),
     document.querySelector('meta[property="og:image"]')?.content,
     document.querySelector('meta[name="twitter:image"]')?.content,
-    document.querySelector('link[rel="image_src"]')?.href
+    document.querySelector('link[rel="image_src"]')?.href,
   ];
 
-  return candidates
-    .map(value => String(value || '').trim())
-    .filter(Boolean)
-    .map(value => {
-      try {
-        return new URL(value, window.location.href).href;
-      } catch {
-        return '';
-      }
-    })
-    .find(value => /^https?:\/\//i.test(value)) || '';
+  return candidates.map(usableCover).find(Boolean) || getVisibleMediaImage();
 }
 
 function getMediaSessionTitle() {
@@ -772,25 +761,7 @@ function getVisibleMediaImage() {
     .filter(image => !/avatar|profile|logo|sprite|icon|badge/i.test(image.url))
     .filter(image => image.area > 24000 && image.ratio > .55 && image.ratio < 2.4)
     .sort((a, b) => b.area - a.area);
-  return images[0]?.url || '';
-}
-
-function getStructuredImage() {
-  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
-    try {
-      const value = JSON.parse(script.textContent || 'null');
-      const entries = Array.isArray(value) ? value : [value];
-      for (const entry of entries) {
-        const image = entry?.image;
-        if (typeof image === 'string') return image;
-        if (Array.isArray(image) && typeof image[0] === 'string') return image[0];
-        if (image?.url) return image.url;
-      }
-    } catch {
-      // Pages often contain partial JSON-LD while they are still loading.
-    }
-  }
-  return '';
+  return images.map(item => usableCover(item.url)).find(Boolean) || '';
 }
 
 function cleanTitle(title, suffixes = []) {
@@ -876,3 +847,4 @@ setInterval(() => {
   }
 }, 5000);
 
+watchPlayback(detectActivity);

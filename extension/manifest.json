@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Discord Status",
   "short_name": "Discord Status",
-  "version": "1.0.53",
-  "description": "Show supported browser activity as Discord Rich Presence using Discord Status Companion.",
+  "version": "1.0.54",
+  "description": "Show supported tabs and media on your Discord profile with Rich Presence. Requires Discord Status Companion and Discord desktop.",
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+D" } },
     "toggle-sharing": { "suggested_key": { "default": "Alt+Shift+P" }, "description": "Pause or resume browser sharing" },
@@ -99,6 +99,7 @@
         "https://www.netflix.com/*"
       ],
       "js": [
+        "scripts/cover.js",
         "scripts/netflix.js"
       ],
       "run_at": "document_start"
@@ -109,6 +110,7 @@
         "https://www.youtube.com/*"
       ],
       "js": [
+        "scripts/cover.js",
         "scripts/youtube.js"
       ],
       "run_at": "document_start"
@@ -120,6 +122,7 @@
         "https://open.spotify.com/*"
       ],
       "js": [
+        "scripts/cover.js",
         "scripts/spotify.js"
       ],
       "run_at": "document_start"
@@ -194,6 +197,7 @@
         "https://geoguessr.com/*"
       ],
       "js": [
+        "scripts/cover.js",
         "scripts/generic.js"
       ],
       "run_at": "document_start"

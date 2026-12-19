@@ -16,7 +16,7 @@ function loadDetector(path, document) {
     URL, URLSearchParams,
     navigator: { mediaSession: { metadata: null } },
     window: { location: { href: 'https://example.test/watch', hostname: 'example.test', pathname: '/watch' } },
-    document,
+    document: {querySelectorAll: () => [], ...document},
     setInterval: () => 0,
     setTimeout: () => 0,
     chrome: {
@@ -30,6 +30,7 @@ function loadDetector(path, document) {
       }
     }
   };
+  vm.runInNewContext(readFileSync('extension/scripts/cover.js', 'utf8'), context);
   vm.runInNewContext(readFileSync(path, 'utf8'), context, { filename: path });
   return context;
 }
@@ -231,3 +232,63 @@ if (meeting.details !== 'Planning' || !meeting.state.includes('1 participant')) 
 exercised.add(meeting.largeImageKey);
 if (exercised.size !== 40) throw Error('Expected 40 detector keys, got '+[...exercised].join(','));
 console.log('40 site detectors produced status data in simulated pages');
+
+for (const detector of [netflix, spotify, generic, yt]) {
+  for (const candidate of ['http://example.org/art.png', 'data:image/png;base64,abc', 'https://a:b@example.org/art.png', 'https://example.org/art.svg?q=1', 'https://example.org/' + 'x'.repeat(300)]) {
+    if (detector.usableCover(candidate)) throw new Error('Unusable cover accepted');
+  }
+}
+netflix.navigator.mediaSession.metadata = {artwork:[{src:'https://bad.example/' + 'a'.repeat(301)}]};
+if (netflix.detectNetflixActivity().thumbnailUrl !== 'https://image.example/show.jpg') throw new Error('Long artwork hid a valid alternate');
+netflix.document = {...netflixDocument, querySelector: sel => sel === 'video' ? netflixDocument.querySelector(sel) : null};
+if (netflix.detectNetflixActivity().thumbnailUrl !== 'https://image.example/show.jpg') throw new Error('Lost transient player artwork');
+netflix.window.location.pathname = '/watch/456';
+if (netflix.detectNetflixActivity().thumbnailUrl) throw new Error('Carried artwork across navigation');
+console.log('Artwork validation, alternative covers and navigation passed');
+
+const linked = loadDetector('extension/scripts/generic.js', {
+  querySelectorAll: () => [{ textContent: JSON.stringify({ '@graph': [{ thumbnailUrl: ['data:,bad', {url:'https://image.example/title.jpg'}] }] }) }]
+});
+if (linked.structuredCover() !== 'https://image.example/title.jpg') throw new Error('JSON-LD thumbnail graph');
+let clicked;
+const card = loadDetector('extension/scripts/netflix.js', {
+  ...netflix.document, addEventListener: (type, handler) => { if (type === 'click') clicked = handler; }
+});
+clicked({target:{closest: () => ({pathname:'/watch/123', querySelector: () => ({src:'https://image.example/123.jpg'})})}});
+card.window.location.pathname = '/watch/123';
+if (card.detectNetflixActivity().thumbnailUrl !== 'https://image.example/123.jpg') throw new Error('Clicked Netflix cover missing');
+card.window.location.pathname = '/watch/124';
+if (card.detectNetflixActivity().thumbnailUrl) throw new Error('Clicked Netflix cover leaked to next title');
+
+const events = {};
+let playerTitle='O.M Operation Mole';
+const player = {paused:false, currentTime:64, duration:10622};
+const movie = loadDetector('extension/scripts/netflix.js',{
+  title:'O.M Operation Mole - Netflix',
+  addEventListener:(name, handler)=>{events[name]=handler},
+  querySelectorAll:sel=>sel==='[data-uia="video-title"]'?[element(playerTitle)]:[],
+  querySelector:sel=>sel==='video'?player:null
+});
+movie.window.location.pathname='/watch/111';
+movie.detectNetflixActivity();
+movie.navigator.mediaSession.metadata={artist:'O.M Operation Mole',title:'Previous title'};
+movie.window.location.pathname='/watch/82061938';
+playerTitle='Proxies';
+player.paused=true;
+player.currentTime=6797;
+let latest;
+movie.chrome.runtime.id='test';
+movie.chrome.runtime.sendMessage=async msg=>{latest=msg.activity};
+movie.clearTimeout=()=>{};
+movie.setTimeout=fn=>fn();
+events.pause();
+if (latest?.details!=='Proxies' || latest.isPlaying || latest.state!=='Paused' || latest.url!=='https://www.netflix.com/watch/82061938') throw Error('Stale movie or pause');
+playerTitle=''; // Player controls disappear, but the old session is still present.
+player.paused=false;
+events.playing();
+if(latest.details!=='Proxies') throw Error('Stale metadata after controls hid');
+if(!latest.isPlaying) throw Error('Resume did not propagate');
+player.currentTime=500;
+events.seeked();
+if(latest.mediaCurrentTime!==500) throw Error('Seek did not propagate');
+console.log('Netflix switch with stale Media Session, pause, resume and seek passed');

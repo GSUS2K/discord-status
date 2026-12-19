@@ -5,14 +5,14 @@ import vm from 'node:vm';
 const read = file => readFileSync(file, 'utf8');
 const manifest = JSON.parse(read('extension/manifest.json'));
 const listener = { addListener() {} };
-let receive;
+let receive, onNavigation;
 let report;
 const context = vm.createContext({
-  URL,
+  URL, AbortSignal, setTimeout,
   chrome: {
     runtime: { getManifest: () => manifest, onMessage: { addListener(fn) { receive = fn; } } },
     alarms: { onAlarm: listener },
-    tabs: { onUpdated: listener, onRemoved: listener, onActivated: listener },
+    tabs: { onUpdated: { addListener(fn) { onNavigation = fn; } }, onRemoved: listener, onActivated: listener },
     storage: { local: { get() {}, set() {} }, onChanged: listener }
   },
   fetch: async (_url, options) => {
@@ -47,7 +47,10 @@ assert(!context.isUrlSupported('https://music.youtube.com/'));
 assert(!context.isUrlSupported('https://docs.google.com/'));
 assert(!context.isUrlSupported('https://example.org/?next=youtube.com'));
 assert(context.isUrlSupported('https://www.youtube.com/'));
-assert.equal(context.contentScriptsForUrl('https://github.com/user/netflix.com')[0], 'scripts/generic.js');
+assert.deepEqual([...context.contentScriptsForUrl('https://github.com/user/netflix.com')], ['scripts/cover.js', 'scripts/generic.js']);
+for (const {js} of manifest.content_scripts) {
+  if (!js.includes('scripts/googlemeet.js')) assert.equal(js[0], 'scripts/cover.js');
+}
 const send = data => new Promise(resolve => receive({ action: 'setManualActivity', title: 'Design', ...data }, {}, resolve));
 assert.equal((await send({ iconUrl: 'file:///private.png' })).ok, false);
 assert.equal(report, undefined);
@@ -120,3 +123,68 @@ assert.equal(storage.lastPreset, 'B');
 await context.runCommand('toggle-sharing');
 assert.equal(storage.enabled,false);
 console.log('Automatic profiles, preset cycling and pause passed');
+
+for (const platform of configured) {
+  const url = 'https://raw.githubusercontent.com/GSUS2K/discord-status/main/extension/site-icons/' + platform + '.png';
+  const item = context.activityFromCompanionSnapshot({platform, largeImageKey: url});
+  assert.equal(item.largeImageKey, platform);
+}
+// Let the earlier pause command finish clearing its activity.
+await new Promise(resolve => setImmediate(resolve));
+const calls = [];
+context.fetch = async (url, options) => {
+  calls.push([url, options.method]);
+  return {ok:true, json: async () => ({discord_rpc:'connected'})};
+};
+run('isEnabled = false');
+const result = await new Promise(resolve => receive({action:'reconnectDiscord'}, {}, resolve));
+assert.equal(result.ok, true);
+assert(calls.some(([url, method]) => url.endsWith('/api/reconnect-rpc') && method === 'POST'));
+assert.equal(calls.filter(([,method]) => method === 'POST').length, 1);
+console.log('Legacy icon snapshots and reconnect while paused passed');
+
+const posts = [];
+context.fetch = async (_, options) => {
+  posts.push(JSON.parse(options.body));
+  return {ok:true, status:200};
+};
+run("isEnabled = true; mode = 'auto'; selectedTabId = null; activityRegistry = {}; invalidateReport()");
+const sample = {tabId: 8, id:'tab:8', platform:'Netflix', details:'First movie', isPlaying:true,
+  mediaDuration:1000, mediaCurrentTime:25, lastSeen:100000, largeImageKey:'netflix'};
+const publish = changes => context.reportActivitiesToBackend('http://localhost:17654', {...sample, ...changes});
+await Promise.all([publish({}), publish({})]);
+for (let n = 1; n <= 9; n++) await publish({mediaCurrentTime:25+n*2, lastSeen:100000+n*2000});
+assert.equal(posts.length,1);
+await publish({mediaCurrentTime:170, lastSeen:120000});
+await publish({mediaCurrentTime:170, isPlaying:false});
+await publish({mediaCurrentTime:170, isPlaying:false, lastSeen:125000});
+await publish({mediaCurrentTime:170, isPlaying:true});
+await publish({details:'Second movie'});
+await publish({details:'Second movie', thumbnailUrl:'https://example.org/poster.jpg'});
+assert.equal(posts.length,6);
+assert.equal(posts[2].activities[0].isPlaying,false);
+assert.equal(posts[4].activities[0].details,'Second movie');
+assert.notEqual(context.pageIdentity('https://www.netflix.com/watch/1'),context.pageIdentity('https://www.netflix.com/watch/2'));
+assert.notEqual(context.pageIdentity('https://www.youtube.com/watch?v=a'),context.pageIdentity('https://www.youtube.com/watch?v=b'));
+context.invalidateReport();
+await publish({details:'Second movie', thumbnailUrl:'https://example.org/poster.jpg'});
+assert.equal(posts.length,7);
+console.log('Duplicate suppression, seek, pause, resume, title, artwork and reconnect passed');
+
+context.chrome.tabs.sendMessage = () => {};
+run("activeTabId = selectedTabId = 8; settings.enabledSites = ['netflix']; settings.siteRules = []; settings.logosOnly = false; settings.requirePlayingSites = []");
+const first = { ...sample, url:'https://www.netflix.com/watch/11', sourceUrl:'https://www.netflix.com/watch/11' };
+context.first = first;
+run('activityRegistry[8] = currentActivity = first');
+const nextUrl = 'https://www.netflix.com/watch/22?trackId=test';
+onNavigation(8,{url:nextUrl},{id:8,url:nextUrl});
+assert.equal(run('activityRegistry[8]'), undefined);
+assert.equal(run('currentActivity'), null);
+assert.equal(run('selectedTabId'), 8);
+const sendFromTab = activity => new Promise(resolve => receive({action:'activityDetected',activity},{tab:{id:8,url:nextUrl}},resolve));
+assert.equal((await sendFromTab(first)).reason,'previous-page');
+await sendFromTab({...sample,details:'Second movie',url:'https://www.netflix.com/watch/22',isPlaying:false});
+assert.equal(posts.at(-1).activities[0].details,'Second movie');
+assert.equal(posts.at(-1).activities[0].isPlaying,false);
+assert.equal(posts.at(-1).activities[0].sourceUrl,'https://www.netflix.com/watch/22');
+console.log('Pinned tab navigation, late detector replies and clean Netflix links passed');

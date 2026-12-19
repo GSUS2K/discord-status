@@ -34,3 +34,56 @@
 body.artwork-editor { width: min(100%, 520px); max-height: none; margin-inline: auto; }
 .artwork-editor .shell { max-height: none; }
 .artwork-editor .mode-selector, .artwork-editor .activity-section, .artwork-editor .sites-section { display: none; }
+
+/* Chrome measures the popup in a tiny initial viewport. Keep intrinsic dimensions independent of that viewport. */
+html:has(body:not(.artwork-editor) .status-section), body:has(.status-section):not(.artwork-editor) {
+  width: 448px;
+  min-width: 448px;
+  height: 588px;
+  min-height: 588px;
+  max-height: none;
+  overflow: hidden;
+}
+body:not(.artwork-editor) .shell {
+  height: 588px;
+  max-height: none;
+  overflow: auto;
+  padding: 0 14px 14px;
+  scroll-padding-top: 78px;
+}
+.shell header {
+  top: 0;
+  margin: 0 -14px 12px;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--quick-bg, #081221);
+}
+.shell .brand { flex: 1; min-width: 0; gap: 9px; }
+.shell .brand h1 { font-size: 17px; line-height: 1.2; }
+.shell .mark { width: 34px; height: 34px; }
+.shell header :is(#settingsBtn, #reconnectBtn) { width: auto; flex: none; height: auto; min-height: 36px; padding: 7px 11px; font-size: 12px; }
+.shell #reconnectBtn { background: #275dc0; color: white; border: 1px solid #619bff; }
+.shell #reconnectBtn:disabled { opacity: .75; cursor: progress; }
+.shell .status-section { padding: 13px; }
+.shell .status-section .top-row { margin: 0 0 10px; }
+.shell .top-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.shell .health-badge { margin: 0; }
+html[data-accent] body .shell .section .section-title { background: transparent !important; }
+.shell #status { min-height: 78px; padding: 12px; margin: 0; }
+.shell .activity-row { align-items: center; gap: 12px; }
+.shell .activity-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shell .activity-row.has-artwork .activity-artwork { width: 72px; height: 60px; object-fit: cover; border-radius: 9px; }
+.shell .source-actions { margin-top: 11px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.shell #selectedTabLabel { flex: 1 1 130px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.shell .source-actions .actions { display: flex; margin: 0; gap: 6px; }
+.shell .source-actions button { min-height: 34px; height: auto; padding: 6px 12px; }
+.shell .footer-actions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.shell .footer-actions button { height: auto; min-height: 36px; white-space: normal; }
+.shell .section { min-width: 0; }
+.shell .site-grid, .shell .tab-list { max-height: none; overflow: visible; }
+html[data-size="120"] .shell .brand .subtitle { display: none; }
+@media (max-width: 390px) {
+  .shell .brand .mark, .shell .brand .subtitle { display: none; }
+  .shell header { flex-wrap: wrap; }
+  .shell .brand { min-width: 90px; }
+}

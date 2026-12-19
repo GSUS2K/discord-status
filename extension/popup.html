@@ -707,15 +707,15 @@
           <div class="subtitle">Browser Rich Presence</div>
         </div>
       </div>
+      <button class="action-btn primary" id="reconnectBtn" type="button">Reconnect</button>
       <button id="settingsBtn" class="icon-btn" title="Open settings" aria-label="Open settings">Settings</button>
     </header>
-    <div id="releaseHub"></div>
 
     <section class="section status-section">
       <div class="top-row">
         <div>
-          <div class="section-title">Status</div>
-          <div id="rpcHealthBadge" class="health-badge">
+          <div class="section-title">Sharing</div>
+          <div id="rpcHealthBadge" role="status" class="health-badge">
             <span class="health-dot"></span>
             <span id="rpcHealthText">Checking backend</span>
           </div>
@@ -725,15 +725,16 @@
       <div id="status" class="status-display empty">No activity detected yet.</div>
       <div class="setup-copy">Install the companion app, keep Discord desktop open, then pick a status from the list below. Switch to manual mode when you want to pin a custom activity.</div>
       <div id="setupChecklist" class="setup-checklist" aria-live="polite"></div>
-      <button id="quickStartBtn" class="setup-link" type="button">Show quick start</button>
+      <div class="source-actions">
       <div id="selectedTabLabel" class="selected-tab-label">Selected tab: Auto</div>
       <div class="actions">
         <button class="action-btn" id="refreshBtn">Refresh</button>
-        <button class="action-btn" id="reconnectBtn">Reconnect</button>
         <button class="action-btn danger" id="clearBtn">Clear</button>
+      </div>
       </div>
     </section>
 
+    <div id="releaseHub"></div>
     <section class="section mode-section">
       <div class="section-title">Mode</div>
       <div class="mode-selector">
@@ -794,6 +795,7 @@
     </section>
 
     <div class="footer-actions">
+      <button id="quickStartBtn" class="setup-link" type="button">Show quick start</button>
       <button class="action-btn" id="setupGuideBtn">Setup guide</button>
       <button class="action-btn" id="supportBtn">Support</button>
       <button class="action-btn" id="repoBtn">GitHub</button>

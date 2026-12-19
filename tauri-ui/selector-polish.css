@@ -3,3 +3,8 @@
 .custom.visible { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .custom input { min-width: 0; }
 .selector:not(:has(.custom.visible)) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+
+/* Leave the full editor available when there are no saved activities to list. */
+.selector:has(.custom.visible + .list.is-empty) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.selector .custom.visible:has(+ .list.is-empty) { max-height: none; align-content: start; padding-bottom: 14px; }
+.custom.visible + .list.is-empty { display: none; }

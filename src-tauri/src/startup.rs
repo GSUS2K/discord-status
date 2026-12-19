@@ -16,7 +16,7 @@ fn optional<T>(value: io::Result<T>) -> io::Result<Option<T>> {
 
 fn command() -> io::Result<String> {
     let exe = std::env::current_exe()?;
-    Ok(format!("\"{}\"", exe.display()))
+    Ok(format!("\"{}\" --background", exe.display()))
 }
 
 // Windows stores a DWORD followed by a FILETIME. Preserve existing records on

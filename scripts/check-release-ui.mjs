@@ -13,9 +13,9 @@ for (const page of ['extension/popup', 'extension/options', 'tauri-ui/index', 't
 const context = { document: { getElementById() {} } };
 vm.runInNewContext(script.replace('if (!hub) return;', 'if (!hub) { globalThis.advice = advice; return; }'), context);
 const { advice } = context;
-const pair = { app: '1.0.53', ext: '1.0.53' };
+const pair = { app: '1.0.54', ext: '1.0.54' };
 assert.equal(advice(pair, '1.0.51'), 'Versions match');
-assert.equal(advice(pair, '1.0.53'), 'Versions match');
+assert.equal(advice(pair, '1.0.54'), 'Versions match');
 assert.equal(advice(pair, '1.0.100'), 'Updates available');
 assert.equal(advice({ ...pair, ext: '1.0.9' }), 'Update extension');
 assert.equal(advice({ ...pair, app: '1.0.9' }), 'Update companion');

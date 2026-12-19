@@ -47,3 +47,19 @@
 .site-tools button { padding:8px 12px; font-size:13px; min-height:34px }
 .site-tools button:disabled { opacity:.5; cursor:default }
 #enabledSitesList [hidden] { display:none!important }
+
+main > header { display: block; margin-bottom: 18px; padding-bottom: 16px; }
+main > header h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.18; }
+main > header::after { display: none; }
+main > header .lede { max-width: none; margin: 8px 0 0; font-size: 14px; }
+main .save-bar .actions { position: static; padding: 0; border: none; background: transparent; box-shadow: none; flex-wrap: wrap; }
+main .options-nav { flex-wrap: wrap; }
+@media (max-width: 760px), (max-height: 620px) {
+  body { padding-top: 16px; }
+  body main.container { padding-top: 0; }
+  main.container > .save-bar { position: static; }
+  main .options-nav { display: flex; flex-wrap: wrap; }
+  main .options-nav button { flex: 1 1 auto; }
+}
+
+html[data-accent] body main .panel .section-title { background: transparent !important; }

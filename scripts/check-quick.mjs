@@ -11,7 +11,7 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
   const native = page.startsWith('tauri');
   const { window: w } = new JSDOM(read(page+'.html'), { url:'https://local.test/', runScripts:'outside-only' });
   const q = s => w.document.querySelector(s);
-  const state = { backend:'online', discord:'connected', companionVersion:'1.0.53', extensionVersion:'1.0.53',
+  const state = { backend:'online', discord:'connected', companionVersion:'1.0.54', extensionVersion:'1.0.54',
     extensionConnected:true, backendStatus:'connected', discordRpcStatus:'connected', activities:[], enabled:true };
   const actions = [];
   w.HTMLDialogElement.prototype.showModal = function(){ this.open = true; };

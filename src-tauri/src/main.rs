@@ -68,6 +68,7 @@ struct InnerState {
     rpc_connecting: bool,
     last_rpc_error: Option<String>,
     last_activity: Option<ActivitySnapshot>,
+    sent_presence: Option<SentPresence>,
     activity_inbox: Vec<ActivityEntry>,
     selected_activity_id: Option<String>,
     last_extension_seen: Option<String>,
@@ -299,6 +300,7 @@ impl InnerState {
             rpc_connecting: false,
             last_rpc_error: None,
             last_activity: None,
+            sent_presence: None,
             activity_inbox: Vec::new(),
             selected_activity_id: None,
             last_extension_seen: None,
@@ -337,12 +339,15 @@ async fn main() {
     };
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_window(app, "main");
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == "--background") {
+                show_window(app, "main");
+            }
         }))
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .app_name("Discord Status Companion")
+                .arg("--background")
                 .build(),
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -385,6 +390,9 @@ async fn main() {
             app.set_activation_policy(ActivationPolicy::Accessory);
 
             setup_tray(app.handle())?;
+            if !std::env::args_os().any(|arg| arg == "--background") {
+                show_window(app.handle(), "main");
+            }
             if let Err(error) = register_global_shortcuts(app.handle(), &settings) {
                 set_log(&state, format!("Global shortcut setup failed: {error}"));
             }
@@ -853,6 +861,7 @@ fn switch_shield(state: &AppState) -> Result<bool, String> {
     if enable {
         inner.privacy_shield = true;
         inner.last_activity = None;
+        inner.sent_presence = None;
         inner.selected_activity_id = None;
         inner.activity_inbox.clear();
         if let Some(mut rpc) = inner.rpc.take() {
@@ -1307,6 +1316,7 @@ async fn connect_rpc(state: &AppState) -> Result<(), String> {
     match result {
         Ok(client) => {
             let mut inner = state.inner.lock().map_err(|error| error.to_string())?;
+            inner.sent_presence = None;
             inner.rpc = Some(client);
             inner.rpc_connected = true;
             inner.rpc_connecting = false;
@@ -1698,7 +1708,45 @@ mod tests {
     }
 
     #[test]
+    fn process_labels_preserve_custom_details_and_rules() {
+        use super::*;
+        assert_eq!(display_app_details("chrome", "Using chrome"), "Using Google Chrome");
+        assert_eq!(display_app_details("devenv", "Using devenv"), "Using Visual Studio");
+        assert_eq!(display_app_details("chrome", "Deep work"), "Deep work");
+        let app = system_activity_snapshot("devenv", None, None, "");
+        let entry = system_activity_entry(&app);
+        assert_eq!(entry.platform, "devenv");
+        assert_eq!(entry.large_image_text.as_deref(), Some("Using Visual Studio"));
+    }
+
+    #[test]
+    fn presence_ignores_clock_jitter_but_publishes_changes() {
+        let body = serde_json::json!({"details":"Proxies", "assets":{"large_image":"netflix"}});
+        let mut sent = super::SentPresence { body: body.clone(), playback: Some((1000, 9000)), sent: super::Instant::now() };
+        assert!(sent.matches(&body, Some((1210, 9210))));
+        assert!(!sent.matches(&body, None));
+        assert!(!sent.matches(&body, Some((4100, 12100))));
+        let mut next = body.clone();
+        next["details"] = "Next movie".into();
+        assert!(!sent.matches(&next, sent.playback));
+        next = body.clone();
+        next["assets"]["large_image"] = "cover".into();
+        assert!(!sent.matches(&next, sent.playback));
+        sent.playback = None;
+        assert!(sent.matches(&body, None));
+        assert!(!sent.matches(&body, Some((1000, 9000))));
+        sent.sent -= super::Duration::from_secs(100);
+        assert!(!sent.matches(&body, None));
+    }
+
+    #[test]
     fn desktop_assets_and_custom_images() {
+        for key in include!(concat!(env!("OUT_DIR"), "/icon_keys.rs")) {
+            let url = super::bundled_icon_url(key);
+            assert_eq!(super::resolve_icon_key(&url, "Browser"), *key);
+            assert_eq!(super::resolve_icon_key(key, "Browser"), *key);
+        }
+        assert_eq!(super::resolve_icon_key("missing", "Netflix"), "netflix");
         assert_eq!(super::system_icon_key("devenv.exe"), "coding");
         assert!(super::system_thumbnail("devenv").is_some());
         for name in ["Code", "obs64", "VLC", "Excel", "unknown"] {
@@ -2006,6 +2054,7 @@ fn clear_activity_response(state: &AppState) -> (StatusCode, Json<ApiMessage>) {
                 inner.rpc = Some(rpc);
                 inner.rpc_connected = true;
                 inner.last_activity = None;
+                inner.sent_presence = None;
                 inner.activity_inbox.clear();
                 inner.selected_activity_id = None;
                 inner.last_log = "Discord activity cleared.".to_string();
@@ -2424,10 +2473,64 @@ fn asset_key_for_platform(platform: &str) -> &'static str {
     }
 }
 
+fn resolve_icon_key<'a>(key: &'a str, platform: &str) -> &'a str {
+    const ICONS: &[&str] = include!(concat!(env!("OUT_DIR"), "/icon_keys.rs"));
+    // Older snapshots stored the resolved URL in largeImageKey.
+    let name = key.rsplit('/').next().unwrap_or_default();
+    let name = name.strip_suffix(".png").unwrap_or(name);
+    if ICONS.contains(&name) { name } else { asset_key_for_platform(platform) }
+}
+
 fn bundled_icon_url(key: &str) -> String {
     const ICONS: &[&str] = include!(concat!(env!("OUT_DIR"), "/icon_keys.rs"));
     let key = if ICONS.contains(&key) { key } else { "browsing" };
     format!("https://raw.githubusercontent.com/GSUS2K/discord-status/main/extension/site-icons/{key}.png")
+}
+
+fn app_display_label(platform: &str) -> &str {
+    match platform.to_ascii_lowercase().trim_end_matches(".exe") {
+        "chrome" => "Google Chrome",
+        "firefox" => "Firefox",
+        "discord" => "Discord",
+        "notepad" => "Notepad",
+        "devenv" => "Visual Studio",
+        "code" => "Visual Studio Code",
+        "winword" => "Microsoft Word",
+        "excel" => "Microsoft Excel",
+        "powerpnt" => "Microsoft PowerPoint",
+        "obs64" => "OBS Studio",
+        "msedge" => "Microsoft Edge",
+        "acrord32" => "Adobe Acrobat Reader",
+        "vlc" => "VLC media player",
+        _ => platform,
+    }
+}
+
+fn display_app_details(platform: &str, details: &str) -> String {
+    if details == format!("Using {platform}") {
+        format!("Using {}", app_display_label(platform))
+    } else {
+        details.to_owned()
+    }
+}
+
+// Several browser tabs can update the inbox at once. Compare only the final
+// Discord payload, ignoring normal jitter in the playback clock.
+struct SentPresence {
+    body: serde_json::Value,
+    playback: Option<(i64, i64)>,
+    sent: Instant,
+}
+
+impl SentPresence {
+    fn matches(&self, body: &serde_json::Value, playback: Option<(i64, i64)>) -> bool {
+        self.sent.elapsed() < Duration::from_secs(90) && &self.body == body &&
+            match (self.playback, playback) {
+                (None, None) => true,
+                (Some((a, b)), Some((c, d))) => a.abs_diff(c) < 1800 && b.abs_diff(d) < 1800,
+                _ => false,
+            }
+    }
 }
 
 fn apply_activity_payload(
@@ -2446,17 +2549,12 @@ fn apply_activity_payload(
         .map(|value| truncate(value, 128))
         .unwrap_or_default();
     let platform = truncate(payload.platform.as_deref().unwrap_or("Browser"), 64);
-    let default_name = match platform.to_ascii_lowercase().trim_end_matches(".exe") {
-        "devenv" => "Visual Studio",
-        "code" => "Visual Studio Code",
-        "winword" => "Microsoft Word",
-        "excel" => "Microsoft Excel",
-        "powerpnt" => "Microsoft PowerPoint",
-        "obs64" => "OBS Studio",
-        "msedge" => "Microsoft Edge",
-        "acrord32" => "Adobe Acrobat Reader",
-        "vlc" => "VLC media player",
-        _ => &platform,
+    // Keep the process identifier unchanged for rule matching and selection.
+    let default_name = app_display_label(&platform);
+    let display_details = if activity_id(&payload).starts_with("system:") {
+        display_app_details(&platform, &details)
+    } else {
+        details.clone()
     };
     let display_name = truncate(
         &activity_display_name(default_name, payload.activity_name.as_deref()),
@@ -2468,7 +2566,8 @@ fn apply_activity_payload(
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| asset_key_for_platform(&platform).to_string());
-    let stable_large_image = bundled_icon_url(&stable_large_image);
+    let icon_key = resolve_icon_key(&stable_large_image, &platform).to_string();
+    let stable_large_image = bundled_icon_url(&icon_key);
     let preferred_large_image = payload
         .thumbnail_url
         .as_deref()
@@ -2478,12 +2577,12 @@ fn apply_activity_payload(
         .name(display_name)
         .activity_type(activity_type_for_payload(&payload, &platform))
         .status_display_type(StatusDisplayType::Name)
-        .details(details.clone());
+        .details(display_details.clone());
     if !presence_state.is_empty() {
         activity = activity.state(presence_state.clone());
     }
 
-    let mut assets = Assets::new().small_text(platform.clone());
+    let mut assets = Assets::new();
     assets = assets.large_image(preferred_large_image);
     if let Some(text) = payload
         .large_image_text
@@ -2504,7 +2603,7 @@ fn apply_activity_payload(
         .and_then(discord_external_image_url)
         .is_some()
     {
-        assets = assets.small_image(stable_large_image.clone());
+        assets = assets.small_image(stable_large_image.clone()).small_text(default_name.to_owned());
     }
     if let Some(text) = payload
         .small_image_text
@@ -2515,14 +2614,18 @@ fn apply_activity_payload(
     }
     activity = activity.assets(assets);
 
+    let mut playback = None;
     if payload.is_playing == Some(true) {
         if let (Some(current), Some(duration)) =
             (payload.media_current_time, payload.media_duration)
         {
-            let now_ms = now_millis();
+            let now = now_millis();
+            let now_ms = payload.last_seen.filter(|at| *at <= now && now.abs_diff(*at) < 30000).unwrap_or(now);
             let start = now_ms - (current.max(0.0) * 1000.0) as i64;
             let end = now_ms + ((duration - current).max(0.0) * 1000.0) as i64;
-            activity = activity.timestamps(Timestamps::new().start(start).end(end));
+            if duration > current && duration > 0.0 {
+                playback = Some((start, end));
+            }
         }
     }
 
@@ -2553,9 +2656,19 @@ fn apply_activity_payload(
         );
     }
 
+    let body = serde_json::to_value(&activity).ok();
+    if let (Some(last), Some(sent), Some(body)) = (&inner.last_activity, &inner.sent_presence, &body) {
+        if last.id.as_deref() == Some(activity_id(&payload).as_str()) && sent.matches(body, playback) {
+            return (StatusCode::OK, Json(ApiMessage::success("Activity unchanged")));
+        }
+    }
+    if let Some((start, end)) = playback {
+        activity = activity.timestamps(Timestamps::new().start(start).end(end));
+    }
     if let Some(mut rpc) = inner.rpc.take() {
         match rpc.set_activity(activity) {
             Ok(()) => {
+                inner.sent_presence = body.map(|body| SentPresence { body, playback, sent: Instant::now() });
                 inner.rpc = Some(rpc);
                 inner.rpc_connected = true;
                 inner.last_activity = Some(ActivitySnapshot {
@@ -2564,11 +2677,11 @@ fn apply_activity_payload(
                     tab_title: payload.tab_title,
                     activity_name: payload.activity_name,
                     platform,
-                    details,
+                    details: display_details,
                     state: presence_state,
                     url: payload.url.or(payload.source_url),
                     is_active_tab: payload.is_active_tab.unwrap_or(false),
-                    large_image_key: Some(stable_large_image),
+                    large_image_key: Some(icon_key),
                     thumbnail_url: payload.thumbnail_url.as_deref().and_then(discord_external_image_url),
                     small_image_key: payload.small_image_key,
                     updated_at: Utc::now().to_rfc3339(),
@@ -2742,7 +2855,7 @@ fn system_activity_entry(system: &SystemActivity) -> ActivityEntry {
         episode_label: None,
         url: None,
         large_image_key: Some(system.icon_key.clone()),
-        large_image_text: Some(format!("Using {}", system.app_name)),
+        large_image_text: Some(format!("Using {}", app_display_label(&system.app_name))),
         thumbnail_url: system.artwork.clone(),
         buttons: vec![],
         expires_at: None,

@@ -203,6 +203,7 @@ pub(super) fn hide(inner: &mut InnerState) {
         }
     }
     inner.last_activity = None;
+    inner.sent_presence = None;
 }
 
 fn expire(inner: &mut InnerState, now: i64) {

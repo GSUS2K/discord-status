@@ -322,7 +322,7 @@
       <span><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> select · <kbd>Esc</kbd> close</span>
       <span class="footer-actions">
         <button id="autoMode" class="auto-button" type="button">Auto mode</button>
-        <span id="shortcut">CommandOrControl+Shift+Y</span>
+        <span id="shortcut">Cmd/Ctrl + Shift + Y</span>
       </span>
     </section>
   </main>
@@ -530,6 +530,8 @@
     }
 
     function siteIconKey(platform = '') {
+      const bundled = String(platform).match(/\/site-icons\/([a-z0-9-]+)\.png(?:[?#].*)?$/i);
+      if (bundled) return bundled[1].toLowerCase();
       const normalized = String(platform)
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
@@ -581,7 +583,7 @@
     async function load() {
       await syncStatus();
       const settings = await api.getSettings().catch(() => null);
-      if (settings?.selectorShortcut) shortcut.textContent = settings.selectorShortcut;
+      if (settings?.selectorShortcut) shortcut.textContent = settings.selectorShortcut.replace(/CommandOrControl/g, /Mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl').split('+').join(' + ');
       focusSearch();
     }
 

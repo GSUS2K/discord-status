@@ -59,11 +59,11 @@ const MAX_LOG_ENTRIES = 80;
 const ACTIVE_TAB_GRACE_MS = 45000;
 const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 const CONTENT_SCRIPT_FILES = {
-  youtube: ['scripts/youtube.js'],
-  netflix: ['scripts/netflix.js'],
-  spotify: ['scripts/spotify.js'],
+  youtube: ['scripts/cover.js', 'scripts/youtube.js'],
+  netflix: ['scripts/cover.js', 'scripts/netflix.js'],
+  spotify: ['scripts/cover.js', 'scripts/spotify.js'],
   meet: ['scripts/googlemeet.js'],
-  generic: ['scripts/generic.js']
+  generic: ['scripts/cover.js', 'scripts/generic.js']
 };
 
 let isEnabled = true;
@@ -71,6 +71,22 @@ let mode = 'auto';
 let autoPickMode = DEFAULT_AUTO_PICK_MODE;
 let currentActivity = null;
 let lastActivity = null;
+let lastReport = null;
+let reportGeneration = 0;
+function invalidateReport() {
+  lastReport = null;
+  reportGeneration++;
+}
+
+function pageIdentity(value) {
+  try {
+    const page = new URL(value);
+    const site = siteForUrl(value);
+    if (site === 'netflix') return 'netflix:' + page.pathname;
+    if (site === 'youtube' || site === 'youtubemusic') return page.origin + page.pathname + '?' + (page.searchParams.get('v') || '');
+    return page.href;
+  } catch { return ''; }
+}
 let selectedTabId = null;
 let activeTabId = null;
 let companionManualModeActive = false;
@@ -360,12 +376,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return;
     }
 
+    if (request.activity?.url && sender.tab.url && pageIdentity(request.activity.url) !== pageIdentity(sender.tab.url)) {
+      sendResponse({ ok: false, reason: 'previous-page' });
+      return;
+    }
     const enrichedActivity = {
       ...request.activity,
       id: `tab:${tabId}`,
       tabId,
       tabTitle: sender.tab?.title || request.activity?.details || 'Unknown tab',
-      sourceUrl: sender.tab?.url || request.activity?.url || '',
+      sourceUrl: siteForUrl(sender.tab?.url) === 'netflix' ? request.activity.url : sender.tab?.url || request.activity?.url || '',
       lastSeen: Date.now(),
       isActiveTab: tabId === activeTabId
     };
@@ -411,10 +431,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       applyBestActivity();
     }
   } else if (request.action === 'refreshSelectedActivity') {
+    invalidateReport();
     refreshOpenTabs();
     if (mode === 'auto' || selectedTabId !== null) {
       applyBestActivity();
     }
+  } else if (request.action === 'reconnectDiscord') {
+    if (sender.url && !sender.url.startsWith(chrome.runtime.getURL(''))) return;
+    reconnectDiscord().then(sendResponse, () => sendResponse({ ok: false, reason: 'Open the companion and try again.' }));
+    return true;
   } else if (request.action === 'refreshBackendHealth') {
     refreshBackendHealth();
   }
@@ -475,6 +500,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  const wasCurrent = currentActivity?.tabId === tabId;
   if (activityRegistry[tabId]) {
     delete activityRegistry[tabId];
     persistActivityRegistry();
@@ -486,6 +512,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     currentActivity = null;
     lastActivity = null;
     clearDiscordStatus();
+  } else if (wasCurrent && mode === 'auto' && isEnabled) {
+    applyBestActivity();
   }
 });
 
@@ -507,15 +535,23 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
   const previous = activityRegistry[tabId];
   if (!previous && tabId !== activeTabId) return;
-  if (previous && (!isUrlSupported(changeInfo.url) || siteForUrl(previous.sourceUrl) !== siteForUrl(changeInfo.url))) {
-    if (selectedTabId === tabId) selectedTabId = null;
+  const supported = isUrlSupported(changeInfo.url);
+  const changed = previous && pageIdentity(previous.sourceUrl || previous.url) !== pageIdentity(changeInfo.url);
+  const wasCurrent = currentActivity?.tabId === tabId || selectedTabId === tabId;
+  if (previous && (changed || !supported)) {
+    if (!supported && selectedTabId === tabId) selectedTabId = null;
     delete activityRegistry[tabId];
+    if (wasCurrent) currentActivity = null;
     persistActivityRegistry();
   }
-
   if (mode === 'auto' && isEnabled) {
-    if (isUrlSupported(changeInfo.url)) requestTabActivity(tabId);
-    applyBestActivity();
+    if (supported) requestTabActivity(tabId);
+    if (changed && wasCurrent && supported) {
+      // Give the new player time to replace its metadata before falling back.
+      setTimeout(() => {
+        if (mode === 'auto' && isEnabled && !activityRegistry[tabId] && !currentActivity) applyBestActivity();
+      }, 1600);
+    } else if (!supported && wasCurrent) applyBestActivity();
   }
 });
 
@@ -601,6 +637,7 @@ function looksLikeCompanionStatus(payload) {
 async function fetchCompanionHealth(serverUrl) {
   const response = await fetch(`${serverUrl}/health?extension=${encodeURIComponent(EXTENSION_VERSION)}`, {
     cache: 'no-store',
+    signal: AbortSignal.timeout(2500),
     redirect: 'manual'
   });
 
@@ -657,12 +694,8 @@ function startTimers() {
 
   pruneTimer = setInterval(pruneStaleActivities, 5000);
   healthTimer = setInterval(refreshBackendHealth, 15000);
-  tickTimer = setInterval(() => {
-    refreshOpenTabs();
-    if (mode === 'auto' && isEnabled) {
-      applyBestActivity();
-    }
-  }, settings.updateInterval * 1000);
+  // Each detector replies with current metadata. Never re-send a cached title here.
+  tickTimer = setInterval(refreshOpenTabs, settings.updateInterval * 1000);
 }
 
 function arrayToRegistry(entries) {
@@ -764,6 +797,8 @@ function pruneStaleActivities() {
     currentActivity = null;
     lastActivity = null;
     clearDiscordStatus();
+  } else if (currentActivity?.tabId != null && !activityRegistry[currentActivity.tabId] && mode === 'auto' && isEnabled) {
+    applyBestActivity();
   }
 }
 
@@ -1050,6 +1085,24 @@ function sendActivityToBackend(serverUrl, activity) {
   });
 }
 
+// Discord advances timestamps on its own. Compare the playback origin rather than
+// sending another SET_ACTIVITY for each timer tick or duplicate detector response.
+function reportIdentity(serverUrl, body) {
+  const starts = [];
+  const activities = body.activities.map(({lastSeen, mediaCurrentTime, ...item}) => {
+    starts.push(item.isPlaying && Number.isFinite(mediaCurrentTime)
+      ? lastSeen - mediaCurrentTime * 1000 : null);
+    if (!item.isPlaying && Number.isFinite(mediaCurrentTime)) item.mediaCurrentTime = Math.floor(mediaCurrentTime);
+    return item;
+  });
+  return { key: JSON.stringify([serverUrl, {...body, activities}]), starts };
+}
+
+function sameReport(a, b) {
+  return a?.key === b.key && a.starts.every((at, i) =>
+    at === b.starts[i] || (at !== null && b.starts[i] !== null && Math.abs(at - b.starts[i]) < 1800));
+}
+
 async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
   const activities = registryToArray()
     .filter(item => !getRuleBlockReason(item) && isSiteEnabled(item, item.sourceUrl || item.url))
@@ -1072,6 +1125,25 @@ async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
     autoPickMode
   };
 
+  const identity = reportIdentity(serverUrl, body);
+  const automatic = mode === 'auto' && fallbackActivity?.tabId != null;
+  if (automatic && sameReport(lastReport, identity) && Date.now() - lastReport.sent < 45000) {
+    return lastReport.pending;
+  }
+  const generation = ++reportGeneration;
+  const pending = postReport(serverUrl, body, fallbackActivity);
+  lastReport = automatic ? { ...identity, sent: Date.now(), pending } : null;
+  try {
+    const response = await pending;
+    if (!response.ok && generation === reportGeneration) invalidateReport();
+    return response;
+  } catch (error) {
+    if (generation === reportGeneration) invalidateReport();
+    throw error;
+  }
+}
+
+async function postReport(serverUrl, body, fallbackActivity) {
   const response = await fetch(`${serverUrl}/api/report-activities`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1099,10 +1171,13 @@ function normalizeActivityForBackend(activity) {
 }
 
 async function clearDiscordStatus(automatic = false) {
+  invalidateReport();
+  const generation = reportGeneration;
   try {
     const discovered = await discoverBackendServer();
     const serverUrl = discovered?.serverUrl || settings.serverUrl;
 
+    if (generation !== reportGeneration) return;
     if (automatic && (discovered?.health?.selected_activity_id === 'manual:companion' ||
         discovered?.health?.selected_activity_id?.startsWith('system:'))) return;
     await fetch(`${serverUrl}/api/clear-activity`, {
@@ -1110,12 +1185,35 @@ async function clearDiscordStatus(automatic = false) {
       headers: { 'Content-Type': 'application/json' }
     });
 
+    if (generation !== reportGeneration) return;
     chrome.storage.local.set({ currentActivity: null });
     lastActivity = null;
     log('info', 'Activity cleared');
   } catch (error) {
+    if (generation !== reportGeneration) return;
     chrome.storage.local.set({ currentActivity: null });
     log('warn', 'Failed to clear activity', { error: error.message });
+  }
+}
+
+async function reconnectDiscord() {
+  invalidateReport();
+  try {
+    const server = await discoverBackendServer();
+    if (!server) return { ok: false, reason: 'Start Discord Status Companion, then retry.' };
+    const response = await fetch(server.serverUrl + '/api/reconnect-rpc', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) return { ok: false, reason: response.status === 404
+      ? 'Update the companion to reconnect.' : 'Open Discord desktop and try again.' };
+    if (isEnabled && mode === 'auto' && !companionManualModeActive) {
+      invalidateReport();
+      refreshOpenTabs();
+      applyBestActivity();
+    }
+    return { ok: true };
+  } finally {
+    await refreshBackendHealth();
   }
 }
 
@@ -1123,11 +1221,13 @@ async function refreshBackendHealth() {
   try {
     const discovered = await discoverBackendServer();
     if (!discovered) {
+      invalidateReport();
       chrome.storage.local.set({ backendStatus: 'unreachable', discordRpcStatus: 'disconnected' });
       log('warn', 'Health check failed', { serverUrl: settings.serverUrl });
       return;
     }
 
+    if (!discovered.health.last_activity || discovered.health.discord_rpc !== 'connected' || discovered.health.privacy_shield) invalidateReport();
     syncCompanionSelection(discovered.health);
 
     chrome.storage.local.set({
@@ -1167,7 +1267,9 @@ function syncCompanionSelection(health = {}) {
     companionManualModeActive = !isBrowserTabSelection;
     mode = isBrowserTabSelection ? 'auto' : 'manual';
     selectedTabId = selectedTab;
-    const companionActivity = activityFromCompanionSnapshot(health.last_activity);
+    const companionActivity = isBrowserTabSelection
+      ? privacyTransformActivity(activityRegistry[selectedTab] || null)
+      : activityFromCompanionSnapshot(health.last_activity);
     currentActivity = companionActivity;
     chrome.storage.local.set({
       mode,
@@ -1218,7 +1320,7 @@ function activityFromCompanionSnapshot(snapshot) {
     sourceUrl: snapshot.url || '',
     activityName: snapshot.activityName || '',
     thumbnailUrl: snapshot.thumbnailUrl || '',
-    largeImageKey: snapshot.largeImageKey || null,
+    largeImageKey: /^https?:/i.test(snapshot.largeImageKey || '') ? (siteForUrl(snapshot.url || '') || snapshot.platform) : snapshot.largeImageKey || null,
     smallImageKey: snapshot.smallImageKey || null,
     isActiveTab: Boolean(snapshot.isActiveTab),
     lastSeen: Date.now()

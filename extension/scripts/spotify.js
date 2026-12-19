@@ -19,10 +19,10 @@ function detectSpotifyActivity() {
   const artistElement = document.querySelector('a[data-testid="nowplaying-artist"]');
   const artist = artistElement ? artistElement.textContent.trim() : '';
 
-  const audio = document.querySelector('audio');
+  const audio = primaryMedia('audio');
   const pauseButton = document.querySelector('button[data-testid="control-button-pause"]');
   const playButton = document.querySelector('button[data-testid="control-button-play"]');
-  const isPlaying = audio ? !audio.paused : Boolean(pauseButton && !playButton);
+  const isPlaying = audio ? !audio.paused && !audio.ended : Boolean(pauseButton && !playButton);
   const currentTime = audio && Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
   const duration = audio && Number.isFinite(audio.duration) ? Math.max(0, audio.duration) : 0;
 
@@ -41,10 +41,12 @@ function detectSpotifyActivity() {
 }
 
 function getSpotifyCoverUrl() {
-  return document.querySelector('[data-testid="cover-art-image"] img')?.src
-    || document.querySelector('img[data-testid="cover-art-image"]')?.src
-    || document.querySelector('meta[property="og:image"]')?.content
-    || '';
+  return [
+    ...Array.from(navigator.mediaSession?.metadata?.artwork || [], item => item.src),
+    document.querySelector('[data-testid="cover-art-image"] img')?.src,
+    document.querySelector('img[data-testid="cover-art-image"]')?.src,
+    document.querySelector('meta[property="og:image"]')?.content
+  ].map(usableCover).find(Boolean) || '';
 }
 
 function normalizeMediaStatusStyle(value) {
@@ -100,3 +102,5 @@ setInterval(() => {
     }).catch(() => {});
   }
 }, 5000);
+
+watchPlayback(detectSpotifyActivity);

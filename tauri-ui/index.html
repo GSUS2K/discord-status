@@ -447,14 +447,14 @@
 </head>
 <body>
   <main class="popover">
-    <section class="header"><div class="brand-lockup"><img class="logo" src="icon128.png" alt=""><div><h1>Discord Status Companion</h1><div class="subtle">Current activity</div></div></div><button id="settings" class="header-action" type="button">Settings</button></section>
+    <section class="header"><div class="brand-lockup"><img class="logo" src="icon128.png" alt=""><div><h1>Discord Status Companion</h1><div class="subtle">Current activity</div></div></div><button id="reconnect" class="header-action" type="button">Reconnect</button><button id="settings" class="header-action" type="button">Settings</button></section>
     <section class="content">
-      <div id="releaseHub"></div>
       <section class="connection-bar"><div id="backend" class="value"><span class="dot warn"></span>Checking</div><div id="discord" class="value"><span class="dot warn"></span>Checking</div></section>
       <section class="card activity"><div id="currentArtwork" class="activity-art-placeholder fallback"><img src="icon128.png" alt=""></div><div class="activity-copy"><div class="label">SHOWING IN DISCORD</div><div id="activity" class="activity-title">Choose an activity</div><div id="activityMeta" class="activity-meta">Open a supported source or use the selector</div><div id="rpcError" class="subtle error"></div></div></section>
       <button id="selector" class="select-action" type="button"><strong>Select activity</strong><span id="selectorShortcutPill" class="pill">Cmd/Ctrl + Shift + Y</span></button>
+      <div id="releaseHub"></div>
       <section class="card inbox"><div class="inbox-heading"><div class="label">RECENT ACTIVITY</div><span>Choose a source</span></div><div id="activityInbox" class="inbox-list"><div class="subtle">Open a supported tab or desktop app.</div></div></section>
-      <section class="controls"><button id="start" class="btn primary">Start updates</button><button id="stop" class="btn danger">Pause updates</button><button id="reconnect" class="btn">Reconnect</button></section>
+      <section class="controls"><button id="start" class="btn primary">Start updates</button><button id="stop" class="btn danger">Pause updates</button></section>
       <details class="utility"><summary>More tools</summary><div class="utility-grid"><button id="restart" class="btn">Restart backend</button><button id="fix" class="btn">Repair connection</button><button id="extensions" class="btn">Chrome extensions</button><button id="setupGuide" class="btn">Setup guide</button><button id="community" class="btn">Discord community</button><button id="copyUrl" class="btn">Copy <span id="urlPill">localhost</span></button><button id="updates" class="btn">Release <span id="updatePill"></span></button><button id="installUpdate" class="btn">Copy diagnostics</button><button id="quit" class="btn danger">Quit companion</button></div><div id="settingsShortcutPill" class="shortcut-note">Settings shortcut: Cmd/Ctrl + Alt + Shift + S</div><div id="log" class="log">Companion ready.</div></details>
     </section>
   </main>
@@ -547,7 +547,7 @@
       element.replaceChildren();
       const dot = document.createElement('span');
       dot.className = `dot ${dotClass(value, kind)}`;
-      element.append(dot, document.createTextNode(value || 'unknown'));
+      element.append(dot, document.createTextNode((kind === 'backend' ? 'Companion ' : 'Discord ') + (value || 'unknown')));
     }
 
     function setStatus(status) {
@@ -555,13 +555,17 @@
       setLine(backend, status.backend, 'backend');
       setLine(discord, status.discord, 'discord');
       const activities = status.activities || [];
-      const selectedId = status.selectedActivityId || status.currentActivityId || null;
-      const current = activities.find(item => item.id === selectedId) || activities[0] || null;
-      activity.textContent = status.privacyShield ? 'Privacy shield on' : current?.activityName || current?.details || status.lastActivity || 'Choose an activity';
+      const selectedId = status.currentActivityId || status.selectedActivityId || null;
+      const current = status.privacyShield ? null : activities.find(item => item.id === selectedId) || null;
+      activity.textContent = status.privacyShield ? 'Privacy shield on' : current?.activityName || current?.details || (status.lastActivity !== 'None' && status.lastActivity) || 'Choose an activity';
+      document.querySelector('.activity-copy .label').textContent = status.privacyShield ? 'SHARING PAUSED'
+        : status.discord !== 'connected' ? 'DISCORD OFFLINE'
+        : status.currentActivityId ? 'SHOWING IN DISCORD' : 'CURRENT ACTIVITY';
       const currentMeta = current?.activityName
         ? [current.details, current.state]
         : [current?.episodeLabel, current?.state, current?.platform];
       activityMeta.textContent = currentMeta.filter(Boolean).join(' · ') || 'Open a supported source or use the selector';
+      if (status.privacyShield) activityMeta.textContent = 'Sharing paused';
       renderCurrentArtwork(current);
       rpcError.textContent = status.lastRpcError ? `RPC: ${status.lastRpcError}` : '';
       log.textContent = status.log || '';
@@ -577,6 +581,9 @@
     }
 
     function renderCurrentArtwork(item) {
+      const identity = JSON.stringify([item?.platform, item?.largeImageKey, item?.thumbnailUrl]);
+      if (currentArtwork.dataset.identity === identity) return;
+      currentArtwork.dataset.identity = identity;
       currentArtwork.textContent = '';
       currentArtwork.classList.remove('has-artwork', 'fallback');
       const source = String(item?.thumbnailUrl || '').trim();
@@ -592,8 +599,8 @@
       const image = document.createElement('img');
       image.alt = '';
       image.src = source;
-      image.addEventListener('load', () => currentArtwork.classList.add('has-artwork'), { once: true });
-      image.addEventListener('error', () => renderCurrentArtwork({ ...item, thumbnailUrl: '' }), { once: true });
+      image.addEventListener('load', () => { if (image.parentNode === currentArtwork) currentArtwork.classList.add('has-artwork'); }, { once: true });
+      image.addEventListener('error', () => { if (image.parentNode === currentArtwork) renderCurrentArtwork({ ...item, thumbnailUrl: '' }); }, { once: true });
       currentArtwork.append(image);
     }
 
@@ -690,6 +697,8 @@
     }
 
     function siteIconKey(platform = '') {
+      const bundled = String(platform).match(/\/site-icons\/([a-z0-9-]+)\.png(?:[?#].*)?$/i);
+      if (bundled) return bundled[1].toLowerCase();
       const normalized = String(platform)
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
@@ -702,7 +711,7 @@
 
     function shortcutLabel(value, fallback) {
       return String(value || fallback)
-        .replace(/CommandOrControl/g, 'Cmd/Ctrl')
+        .replace(/CommandOrControl/g, /Mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl')
         .replace(/Command/g, 'Cmd')
         .replace(/Control/g, 'Ctrl')
         .replace(/Alt/g, 'Alt')
@@ -746,7 +755,15 @@
     document.getElementById('start').addEventListener('click', () => runAction(activityStatus.startBackend, 'Backend started.'));
     document.getElementById('stop').addEventListener('click', () => runAction(activityStatus.stopBackend, 'Backend stopped.'));
     document.getElementById('restart').addEventListener('click', () => runAction(activityStatus.restartBackend, 'Backend restarted.'));
-    document.getElementById('reconnect').addEventListener('click', () => runAction(activityStatus.reconnectRpc, 'Discord RPC reconnected.'));
+    document.getElementById('reconnect').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.textContent = 'Connecting…';
+      try {
+        await runAction(activityStatus.reconnectRpc, 'Discord reconnected.');
+      } finally {
+        button.textContent = 'Reconnect';
+      }
+    });
     document.getElementById('fix').addEventListener('click', () => runAction(activityStatus.fixConnection, 'Connection repair finished.'));
 
     document.getElementById('settings').addEventListener('click', async () => {

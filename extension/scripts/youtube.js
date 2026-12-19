@@ -55,13 +55,13 @@ function detectYouTubeActivity() {
       return null;
     }
 
-    const video = document.querySelector('video');
+    const video = primaryMedia('video');
     if (!video) {
       debugYouTube('No video element found');
       return null;
     }
 
-    const isPlaying = !video.paused;
+    const isPlaying = !video.paused && !video.ended;
     const currentTime = Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0;
     const duration = Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
 
@@ -92,9 +92,10 @@ function getYouTubeThumbnailUrl() {
     return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
   }
 
-  return document.querySelector('meta[property="og:image"]')?.content?.trim()
-    || document.querySelector('link[itemprop="thumbnailUrl"]')?.href?.trim()
-    || '';
+  return [document.querySelector('meta[property="og:image"]')?.content,
+    document.querySelector('link[itemprop="thumbnailUrl"]')?.href,
+    ...Array.from(navigator.mediaSession?.metadata?.artwork || [], item => item.src)
+  ].map(usableCover).find(Boolean) || '';
 }
 
 function getYouTubeVideoId() {
@@ -179,3 +180,5 @@ function sendDetectedActivity() {
 
 setInterval(sendDetectedActivity, 5000);
 setTimeout(sendDetectedActivity, 1500);
+
+watchPlayback(detectYouTubeActivity);

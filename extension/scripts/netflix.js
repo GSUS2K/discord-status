@@ -1,6 +1,21 @@
 // Netflix Content Script
 const NETFLIX_DEBUG = false;
 let lastGoodNetflixTitle = '';
+let netflixPath = '';
+let playerMetadata = null;
+let lastCover = null;
+let selectedCover = null;
+
+// Netflix can remove the browse card as soon as playback starts. Keep just
+// the clicked title's cover in this tab, never a gallery of browsing history.
+document.addEventListener?.('click', event => {
+  const link = event.target.closest?.('a[href*="/watch/"]');
+  if (!link) return;
+  const id = link.pathname?.match(/^\/watch\/(\d+)/)?.[1];
+  const image = link.querySelector('img') || link.closest('.title-card-container')?.querySelector('img');
+  const src = usableCover(image?.currentSrc || image?.src);
+  selectedCover = id && src ? { id, src } : null;
+}, true);
 let netflixStopped = false;
 let mediaStatusStyle = 'clean';
 
@@ -21,6 +36,13 @@ function debugNetflix(...args) {
 
 function detectNetflixActivity() {
   try {
+    if (netflixPath !== window.location.pathname) {
+      netflixPath = window.location.pathname;
+      lastGoodNetflixTitle = '';
+      playerMetadata = null;
+      lastCover = null;
+    }
+    if (netflixPath !== '/watch' && !/^\/watch\/\d+/.test(netflixPath)) return null;
     const metadata = getNetflixMetadata();
     let title = metadata.seriesTitle || metadata.episodeTitle;
 
@@ -35,13 +57,14 @@ function detectNetflixActivity() {
       return null;
     }
 
-    const video = document.querySelector('video');
+    const video = primaryMedia('video');
     if (!video) {
       debugNetflix('No video element found');
       return null;
     }
 
-    const isPlaying = !video.paused;
+    const isPlaying = !video.paused && !video.ended;
+    const watch = netflixPath.match(/^\/watch\/(\d+)/);
     const currentTime = Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0;
     const duration = Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
 
@@ -56,8 +79,8 @@ function detectNetflixActivity() {
       episodeLabel: metadata.episodeLabel,
       largeImageKey: 'netflix',
       largeImageText: 'Watching Netflix',
-      thumbnailUrl: getNetflixThumbnailUrl(),
-      url: window.location.href,
+      thumbnailUrl: getNetflixThumbnailUrl(title),
+      url: watch ? 'https://www.netflix.com/watch/' + watch[1] : window.location.href,
       isPlaying,
       mediaCurrentTime: currentTime,
       mediaDuration: duration
@@ -76,6 +99,16 @@ function getNetflixTitle() {
 }
 
 function getNetflixMetadata() {
+  // Prefer the visible player over a previous movie left in Media Session or Open Graph.
+  const visible = Array.from(document.querySelectorAll('[data-uia="video-title"]'))
+    .find(el => el.getAttribute?.('aria-hidden') !== 'true' && isLikelyTitle(el.textContent));
+  if (visible) {
+    const rawTitle = normalizeTitleText(visible.textContent);
+    const parsed = parseEpisodeTitle(rawTitle);
+    lastGoodNetflixTitle = parsed.seriesTitle || parsed.episodeTitle;
+    playerMetadata = { rawTitle, ...parsed };
+  }
+  if (playerMetadata) return playerMetadata;
   const session = getNetflixMediaSession();
   const sessionSeries = normalizeTitleText(session.album || session.artist);
   const sessionTitle = normalizeTitleText(session.title);
@@ -194,11 +227,14 @@ function parseEpisodeTitle(value) {
   };
 }
 
-function getNetflixThumbnailUrl() {
+function getNetflixThumbnailUrl(title) {
   const sessionArtwork = getNetflixMediaSession().artwork
     .map(item => String(item?.src || '').trim())
     .filter(value => /^https?:\/\//i.test(value));
-  const playerImages = Array.from(document.querySelectorAll('img[src], [style*="background-image"]'))
+  const playerImages = Array.from(document.querySelectorAll(
+    '[data-uia*="player"] img[src], .watch-video img[src], [data-uia*="artwork"], .watch-video [style*="background-image"]'
+  ))
+    .filter(element => !element.closest?.('a[href*="/watch/"], [data-uia*="recommend"], [data-uia*="next-episode"]'))
     .map(element => {
       const background = String(element.style?.backgroundImage || '').match(/url\(["']?(.*?)["']?\)/i)?.[1];
       const url = element.currentSrc || element.src || background || '';
@@ -211,14 +247,23 @@ function getNetflixThumbnailUrl() {
     .filter(item => item.area === 0 || (item.area > 24000 && item.ratio > .55 && item.ratio < 2.4))
     .sort((a, b) => b.area - a.area)
     .map(item => item.url);
+  const watchId = window.location.pathname.match(/^\/watch\/(\d+)/)?.[1];
   const candidates = [
     ...sessionArtwork,
+    watchId && selectedCover?.id === watchId ? selectedCover.src : '',
+    structuredCover(),
     document.querySelector('video[poster]')?.poster,
-    ...playerImages,
+    ...Array.from(document.querySelectorAll('meta[property="og:image:secure_url"], link[rel="image_src"]'), el => el.content || el.href),
     document.querySelector('meta[property="og:image"]')?.content,
-    document.querySelector('meta[name="twitter:image"]')?.content
+    document.querySelector('meta[name="twitter:image"]')?.content,
+    ...playerImages
   ];
-  return candidates.map(value => String(value || '').trim()).find(value => /^https?:\/\//i.test(value)) || '';
+  const sources = candidates.map(usableCover);
+  const rank = sources.findIndex(Boolean);
+  if (rank >= 0 && (lastCover?.title !== title || rank < lastCover.rank)) {
+    lastCover = { title, source: sources[rank], rank };
+  }
+  return lastCover?.title === title ? lastCover.source : '';
 }
 
 function isLikelyTitle(title) {
@@ -228,7 +273,7 @@ function isLikelyTitle(title) {
   if (/browse by languages?/i.test(value)) return false;
   if (/^browse\b/i.test(value)) return false;
   if (/first party performance|performance and functional|performance measurement|privacy preference|cookie settings|consent framework|developer tools|diagnostic/i.test(value)) return false;
-  if (/watch now|home|sign in|sign up|profile|account|my list|continue watching|settings|search|trending|top 10/i.test(value)) return false;
+  if (/^(watch now|home|sign in|sign up|profile|account|my list|continue watching|settings|search|trending|top 10)$/i.test(value)) return false;
   return true;
 }
 
@@ -323,3 +368,5 @@ setInterval(() => {
     sendNetflixActivity();
   }
 }, 5000);
+
+watchPlayback(() => !netflixStopped && detectNetflixActivity());
