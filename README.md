@@ -34,18 +34,54 @@ The companion can also show custom activities, VLC, supported desktop apps, and 
 
 Every release includes `SHA256SUMS.txt` for verification.
 
-## Product
+## Product tour
 
-<p align="center"><img src="docs/assets/showcase-discord.png" alt="Discord profile showing Stranger Things on Netflix through Discord Status" width="900"></p>
+[Browse all 14 screenshots](https://gsus2k.github.io/discord-status/#interfaces) or select an image below to open it at full size. These views use the v1.0.53 interface with example drafts. The Discord profile is shown separately from the extension controls.
 
 <p align="center">
-  <img src="docs/assets/showcase-extension.png" alt="Discord Status extension activity dashboard" width="48%">
-  <img src="docs/assets/showcase-companion.png" alt="Discord Status Companion dashboard" width="48%">
+  <a href="docs/assets/tour/01-profile.png"><img src="docs/assets/tour/01-profile.png" width="940" alt="Discord profile alongside Auto Detect, Active Tab Only and Manual controls"></a>
+</p>
+
+### Chrome and privacy
+
+<p align="center">
+  <a href="docs/assets/tour/02-sites.png"><img src="docs/assets/tour/02-sites.png" width="48%" alt="All 40 site toggles and the extension site search"></a>
+  <a href="docs/assets/tour/05-privacy.png"><img src="docs/assets/tour/05-privacy.png" width="48%" alt="Incognito, playback, domain and meeting settings"></a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/showcase-selector.png" alt="Discord Status activity selector" width="48%">
-  <img src="docs/assets/showcase-settings.png" alt="Discord Status Companion settings" width="48%">
+  <a href="docs/assets/tour/08-rules.png"><img src="docs/assets/tour/08-rules.png" width="48%" alt="GitHub rule with Deep work entered as the profile"></a>
+  <a href="docs/assets/tour/14-backup.png"><img src="docs/assets/tour/14-backup.png" width="48%" alt="Site filter with two music results and local import and export controls"></a>
+</p>
+
+### Custom activities
+
+<p align="center">
+  <a href="docs/assets/tour/03-custom.png"><img src="docs/assets/tour/03-custom.png" width="48%" alt="Example preset with a link, duration and the public artwork uploader"></a>
+  <a href="docs/assets/tour/07-presets.png"><img src="docs/assets/tour/07-presets.png" width="48%" alt="Two example presets and an editable Studio session draft"></a>
+</p>
+
+<p align="center">
+  <a href="docs/assets/tour/12-selector.png"><img src="docs/assets/tour/12-selector.png" width="48%" alt="Companion selector showing the custom activity draft preview"></a>
+  <a href="docs/assets/tour/04-keys.png"><img src="docs/assets/tour/04-keys.png" width="48%" alt="Alt menu shortcuts beside the Forest theme and Mint accent"></a>
+</p>
+
+### Desktop companion
+
+<p align="center">
+  <a href="docs/assets/tour/13-companion.png"><img src="docs/assets/tour/13-companion.png" width="48%" alt="Browser sharing modes and the companion tray with no activity selected"></a>
+  <a href="docs/assets/tour/11-desktop.png"><img src="docs/assets/tour/11-desktop.png" width="48%" alt="Desktop app detection, privacy rules and icon settings"></a>
+</p>
+
+<p align="center">
+  <a href="docs/assets/tour/06-settings.png"><img src="docs/assets/tour/06-settings.png" width="48%" alt="Companion setup checklist and launch preferences"></a>
+  <a href="docs/assets/tour/09-setup.png"><img src="docs/assets/tour/09-setup.png" width="48%" alt="Discord connection indicator and the interactive setup guide"></a>
+</p>
+
+### Updates and release notes
+
+<p align="center">
+  <a href="docs/assets/tour/10-updates.png"><img src="docs/assets/tour/10-updates.png" width="780" alt="Companion and extension version comparison and release highlights"></a>
 </p>
 
 ## What It Shows

@@ -8,6 +8,9 @@
   <link rel="icon" type="image/png" href="assets/icon128.png">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="site-polish.css">
+  <link rel="stylesheet" href="tour.css">
+  <meta property="og:image" content="https://gsus2k.github.io/discord-status/assets/tour/03-custom.png">
+  <meta property="og:title" content="Discord Status · Rich Presence for Chrome and desktop">
   <title>Discord Status | Your activity on Discord</title>
 </head>
 <body>
@@ -16,46 +19,112 @@
 
   <header class="nav shell">
     <a class="brand" href="#top" aria-label="Discord Status home"><img src="assets/icon128.png" alt=""><span>Discord Status</span></a>
-    <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#interfaces">Interfaces</a><a href="#setup">Setup</a><a href="#downloads">Downloads</a><a href="https://discord.gg/86mbTq2yZX" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/GSUS2K/discord-status" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+    <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#interfaces">Screenshots</a><a href="#setup">Setup</a><a href="#downloads">Downloads</a><a href="https://discord.gg/86mbTq2yZX" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/GSUS2K/discord-status" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
     <a class="nav-action" href="#downloads">Get started</a>
   </header>
 
   <main id="top">
     <section class="hero shell">
       <div class="hero-copy reveal">
-        <div class="eyebrow"><span></span>Rich Presence for what you actually do</div>
-        <h1>Your activity.<br><em>On Discord.</em></h1>
-        <p>Show the series you are watching, music you are playing, app you are using, or a status you wrote yourself. One extension and one companion keep it all in sync.</p>
+        <div class="eyebrow"><span></span>Discord Rich Presence</div>
+        <h1>Choose what<br><em>Discord shows.</em></h1>
+        <p>Share activity from 40 supported sites, choose a desktop app or write a status with your own artwork. You decide when it appears.</p>
         <div class="hero-actions"><a class="button primary" href="#downloads"><span class="button-icon">↓</span>Choose your download</a><a class="button secondary" href="https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd" target="_blank" rel="noopener noreferrer">Add to Chrome</a><a class="button secondary" href="https://discord.gg/86mbTq2yZX" target="_blank" rel="noopener noreferrer">Join Discord</a></div>
         <div class="hero-proof"><span><i></i>Windows, macOS, Linux</span><span id="releaseLabel">Checking latest release</span><span id="downloadCount">Open source</span></div>
       </div>
 
-      <div class="product-stage reveal delay-1" aria-label="Discord Status interface preview">
-        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-        <article class="product-window">
-          <div class="window-top"><div class="window-brand"><img src="assets/icon128.png" alt=""><span>Discord Status</span></div><div class="connected"><i></i>Connected</div></div>
-          <div class="now-label">NOW SHOWING</div>
-          <div class="presence-card"><div class="presence-art"><img src="assets/media/stranger-things-netflix.jpg" alt="Stranger Things artwork from the Netflix title page"></div><div class="presence-copy"><div class="presence-kind">WATCHING · NETFLIX</div><strong>Stranger Things</strong><span>S1 E1 · The Vanishing of Will Byers</span><div class="progress"><i></i></div><div class="time"><span>12:08</span><span>47:23</span></div></div></div>
-          <div class="mode-strip"><div class="active"><b>Auto</b><span>Detect and update</span></div><div><b>Active tab</b><span>Only this tab</span></div><div><b>Manual</b><span>Your own status</span></div></div>
-          <div class="source-list"><div><img src="assets/site-icons/spotify.png" alt=""><span><b>Spotify</b>The Moves · ODESZA</span><small>2:34</small></div><div><img src="assets/site-icons/github.png" alt=""><span><b>GitHub</b>discord-status</span><small>Active</small></div></div>
-        </article>
-      </div>
+      <a class="tour-hero" href="#interfaces" aria-label="Explore all 14 screenshots">
+        <img class="profile-shot" src="assets/tour/discord-profile.png" alt="Discord profile for notGSUS" width="377" height="615" fetchpriority="high">
+        <img class="mode-shot" src="assets/tour/activity-modes.png" alt="Chrome activity mode controls" width="772" height="304" fetchpriority="high">
+      </a>
     </section>
 
     <section id="features" class="section shell">
-      <div class="section-intro reveal"><div class="eyebrow"><span></span>One status, many sources</div><h2>More useful than a page title.</h2><p>Purpose-built detectors keep the status readable while flexible controls decide what is allowed to appear.</p></div>
-      <div class="feature-grid"><article class="feature reveal"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg></div><div class="feature-number">01</div></div><h3>Media with context</h3><p>Series, episode, track, artist, playback state, progress, and source artwork when the service exposes them.</p></article><article class="feature reveal delay-1"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div><div class="feature-number">02</div></div><h3>Desktop activity</h3><p>Use the companion for VLC, approved apps, games, and custom activities without keeping a browser tab open.</p></article><article class="feature reveal delay-2"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.8 2.8 8.2 7 10 4.2-1.8 7-5.2 7-10V6Z"/><path d="m9 12 2 2 4-5"/></svg></div><div class="feature-number">03</div></div><h3>You stay in control</h3><p>Auto detect, active-tab-only, manual selection, site toggles, private domains, and configurable shortcuts.</p></article></div>
+      <div class="section-intro reveal"><div class="eyebrow"><span></span>One status, many sources</div><h2>From a song to a study session.</h2><p>Use automatic detection for everyday activity or save a preset with your own title, artwork and buttons.</p></div>
+      <div class="feature-grid"><article class="feature reveal"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg></div><div class="feature-number">01</div></div><h3>Media with context</h3><p>Series, episode, track, artist, playback state, progress, and source artwork when the service exposes them.</p></article><article class="feature reveal delay-1"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div><div class="feature-number">02</div></div><h3>Desktop activity</h3><p>Use the companion for VLC, approved apps, games, and custom activities without keeping a browser tab open.</p></article><article class="feature reveal delay-2"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.8 2.8 8.2 7 10 4.2-1.8 7-5.2 7-10V6Z"/><path d="m9 12 2 2 4-5"/></svg></div><div class="feature-number">03</div></div><h3>You stay in control</h3><p>Hide titles, block sites or pause during meetings. Tap Alt in the app to reach shortcuts, favorites and themes.</p></article></div>
     </section>
 
-    <section id="interfaces" class="section shell showcase-section">
-      <div class="section-intro reveal"><div class="eyebrow"><span></span>Designed as one product</div><h2>See the output and every control.</h2><p>See the Discord profile result, extension dashboard, companion controls, selector, and desktop settings that work together.</p></div>
-      <div class="showcase-grid">
-        <figure class="showcase-card showcase-wide reveal"><img src="assets/showcase-discord.png" alt="Discord profile showing Stranger Things activity from Discord Status"><figcaption><span>Discord output</span><strong>Title, episode, progress, service, and source artwork</strong></figcaption></figure>
-        <figure class="showcase-card reveal delay-1"><img src="assets/showcase-extension.png" alt="Discord Status extension activity dashboard"><figcaption><span>Chrome extension</span><strong>Choose and preview browser activity</strong></figcaption></figure>
-        <figure class="showcase-card reveal delay-2"><img src="assets/showcase-companion.png" alt="Discord Status Companion dashboard"><figcaption><span>Companion</span><strong>Control Discord and desktop activity</strong></figcaption></figure>
-        <figure class="showcase-card reveal"><img src="assets/showcase-selector.png" alt="Discord Status activity selector"><figcaption><span>Activity selector</span><strong>Pick from Netflix, Crunchyroll, Hotstar, music, apps, and more</strong></figcaption></figure>
-        <figure class="showcase-card reveal delay-1"><img src="assets/showcase-settings.png" alt="Discord Status Companion settings"><figcaption><span>Settings</span><strong>Configure behavior without guesswork</strong></figcaption></figure>
+    <section id="interfaces" class="section shell tour">
+      <div class="section-intro">
+        <div class="eyebrow"><span></span>Product tour · v1.0.53</div>
+        <h2>Inside Discord Status</h2>
+        <p>Explore the Chrome extension and desktop companion. The profile is shown alongside the controls. Custom statuses are example drafts.</p>
       </div>
+      <div class="tour-tools" hidden>
+        <label><span class="sr-only">Find a screenshot</span><input id="tourSearch" type="search" placeholder="Find a screenshot" autocomplete="off"></label>
+        <div class="tour-groups" role="group" aria-label="Filter screenshots">
+          <button type="button" aria-pressed="true">All</button>
+          <button type="button" aria-pressed="false">Chrome</button>
+          <button type="button" aria-pressed="false">Companion</button>
+          <button type="button" aria-pressed="false">Custom status</button>
+          <button type="button" aria-pressed="false">Sharing modes</button>
+        </div>
+        <output id="tourCount" aria-live="polite"></output>
+      </div>
+      <div class="tour-grid">
+        <a class="tour-link" href="assets/tour/01-profile.png" data-group="Sharing modes">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/01-profile.png" alt="Discord profile alongside Auto Detect, Active Tab Only and Manual controls">
+          <span>Profile and Chrome sharing modes</span>
+        </a>
+        <a class="tour-link" href="assets/tour/02-sites.png" data-group="Chrome">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/02-sites.png" alt="All 40 site toggles and the extension site search">
+          <span>Supported websites</span>
+        </a>
+        <a class="tour-link" href="assets/tour/03-custom.png" data-group="Custom status">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/03-custom.png" alt="Example preset with a link, duration and the public artwork uploader">
+          <span>Artwork and scheduling</span>
+        </a>
+        <a class="tour-link" href="assets/tour/04-keys.png" data-group="Companion">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/04-keys.png" alt="Alt menu shortcuts beside the Forest theme and Mint accent">
+          <span>Shortcuts and appearance</span>
+        </a>
+        <a class="tour-link" href="assets/tour/05-privacy.png" data-group="Chrome">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/05-privacy.png" alt="Incognito, playback, domain and meeting settings">
+          <span>Privacy controls</span>
+        </a>
+        <a class="tour-link" href="assets/tour/06-settings.png" data-group="Companion">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/06-settings.png" alt="Companion setup checklist and launch preferences">
+          <span>General settings</span>
+        </a>
+        <a class="tour-link" href="assets/tour/07-presets.png" data-group="Custom status">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/07-presets.png" alt="Two example presets and an editable Studio session draft">
+          <span>Favorites and presets</span>
+        </a>
+        <a class="tour-link" href="assets/tour/08-rules.png" data-group="Chrome">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/08-rules.png" alt="GitHub rule with Deep work entered as the profile">
+          <span>Per-site profiles</span>
+        </a>
+        <a class="tour-link" href="assets/tour/09-setup.png" data-group="Sharing modes">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/09-setup.png" alt="Discord connection indicator and the interactive setup guide">
+          <span>Connection guide</span>
+        </a>
+        <a class="tour-link" href="assets/tour/10-updates.png" data-group="Companion">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/10-updates.png" alt="Companion and extension version comparison and release highlights">
+          <span>Versions and release notes</span>
+        </a>
+        <a class="tour-link" href="assets/tour/11-desktop.png" data-group="Companion">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/11-desktop.png" alt="Desktop app detection, privacy rules and icon settings">
+          <span>Desktop applications</span>
+        </a>
+        <a class="tour-link" href="assets/tour/12-selector.png" data-group="Custom status">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/12-selector.png" alt="Companion selector showing the custom activity draft preview">
+          <span>Activity selector</span>
+        </a>
+        <a class="tour-link" href="assets/tour/13-companion.png" data-group="Sharing modes">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/13-companion.png" alt="Browser sharing modes and the companion tray with no activity selected">
+          <span>Tray controls</span>
+        </a>
+        <a class="tour-link" href="assets/tour/14-backup.png" data-group="Chrome">
+          <img loading="lazy" decoding="async" width="1280" height="800" src="assets/tour/14-backup.png" alt="Site filter with two music results and local import and export controls">
+          <span>Search and backup</span>
+        </a>
+      </div>
+      <p id="noShots" hidden>No matching screenshots. <button type="button">Show all</button></p>
+      <dialog id="viewer" aria-labelledby="shotTitle">
+        <div class="tour-head"><strong id="shotTitle"></strong><button type="button" id="closeShot">Close ×</button></div>
+        <img alt="" width="1280" height="800">
+        <div class="tour-head"><button id="prevShot" type="button">← Previous</button><a id="fullShot" target="_blank" rel="noopener">Full size ↗</a><span id="shotIndex" aria-live="polite"></span><button id="nextShot" type="button">Next →</button></div>
+      </dialog>
     </section>
 
     <section id="setup" class="section shell setup-section">
@@ -73,10 +142,11 @@
       </div>
     </section>
 
-    <section class="section shell privacy-strip reveal"><div><span class="privacy-mark">◎</span><div><h2>Your activity stays on your computer.</h2><p>The extension talks to the companion on localhost. The companion talks to Discord desktop.</p></div></div><a class="button secondary" href="privacy-policy.html">Read the privacy policy</a></section>
+    <section class="section shell privacy-strip reveal"><div><span class="privacy-mark">◎</span><div><h2>Choose what you share.</h2><p>The extension sends activity to the local companion for Discord. Optional uploads create public BasePic links. Version checks contact GitHub.</p></div></div><a class="button secondary" href="privacy-policy.html">Read the privacy policy</a></section>
   </main>
 
   <footer class="shell"><div class="brand"><img src="assets/icon128.png" alt=""><span>Discord Status</span></div><p>Browser and desktop activity for Discord Rich Presence.</p><nav><a href="https://discord.gg/86mbTq2yZX" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/GSUS2K/discord-status/issues" target="_blank" rel="noopener noreferrer">Support</a><a href="https://github.com/GSUS2K/discord-status/releases" target="_blank" rel="noopener noreferrer">Releases</a><a href="privacy-policy.html">Privacy</a></nav></footer>
+  <script src="tour.js"></script>
   <script src="site.js"></script>
 </body>
 </html>
