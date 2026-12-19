@@ -13,7 +13,7 @@ function loadDetector(path, document) {
   const listeners = [];
   const context = {
     console,
-    URL,
+    URL, URLSearchParams,
     navigator: { mediaSession: { metadata: null } },
     window: { location: { href: 'https://example.test/watch', hostname: 'example.test', pathname: '/watch' } },
     document,
@@ -199,3 +199,35 @@ for (const [hostname, platform] of musicDomains) {
 }
 
 console.log('detector runtime checks passed');
+
+const fixture = loadDetector('extension/scripts/generic.js', {
+  ...musicDocument, title: 'Example title',
+  querySelector: selector => selector === 'h1' ? element('Example title') : musicDocument.querySelector(selector)
+});
+fixture.navigator.mediaSession.metadata = { title:'Example title', artist:'Artist', artwork:[] };
+const exercised = new Set(['netflix','spotify']);
+const domains = vm.runInContext('Object.keys(PLATFORMS)', fixture);
+for (const domain of domains) {
+  fixture.window.location = new URL('https://' + domain + '/video/sample?q=example');
+  const activity = fixture.detectActivity();
+  if (!activity?.details || !activity?.platform || !activity?.largeImageKey) throw Error('Missing activity for '+domain);
+  exercised.add(activity.largeImageKey);
+}
+
+fixture.window.location = new URL('https://notgithub.com/example');
+if (fixture.detectActivity()) throw Error('Unrelated hostname matched');
+const yt = loadDetector('extension/scripts/youtube.js', {
+  ...musicDocument, querySelector: s => s.includes('h1') ? element('Demo video') : musicDocument.querySelector(s)
+});
+yt.window.location = new URL('https://www.youtube.com/watch?v=test123');
+const video = yt.detectYouTubeActivity();
+if (!video?.thumbnailUrl?.includes('/test123/') || video.details !== 'Demo video') throw Error('YouTube video fixture');
+exercised.add(video.largeImageKey);
+const meet = loadDetector('extension/scripts/googlemeet.js', {
+  querySelector: s => s.includes('heading') ? element('Planning') : null, querySelectorAll: () => [element()]
+});
+const meeting = meet.detectGoogleMeetActivity();
+if (meeting.details !== 'Planning' || !meeting.state.includes('1 participant')) throw Error('Google Meet fixture');
+exercised.add(meeting.largeImageKey);
+if (exercised.size !== 40) throw Error('Expected 40 detector keys, got '+[...exercised].join(','));
+console.log('40 site detectors produced status data in simulated pages');

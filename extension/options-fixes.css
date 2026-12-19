@@ -41,3 +41,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.site-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0 }
+.site-tools output { margin-right:auto; color:#bad2f7; font-size:13px }
+.site-tools button { padding:8px 12px; font-size:13px; min-height:34px }
+.site-tools button:disabled { opacity:.5; cursor:default }
+#enabledSitesList [hidden] { display:none!important }

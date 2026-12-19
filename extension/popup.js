@@ -134,7 +134,7 @@ const SUPPORTED_SITES = [
   ['wikipedia', 'Wikipedia']
 ];
 const SITE_ICON_ALIASES = {
-  googlemeet: 'meet',
+  googlemeet: 'meet', chesscom: 'chess', skribblio: 'skribbl', disney: 'disneyplus', vscodeweb: 'vscode', custom: 'manual',
   manualactivity: 'manual',
   visualstudiocode: 'vscode',
   x: 'twitter'
@@ -182,7 +182,7 @@ function updateStatus() {
     const row = document.createElement('div');
     row.className = 'activity-row';
 
-    const icon = createSiteIcon(activity.platform);
+    const icon = createSiteIcon(activity.largeImageKey || activity.platform);
     const copy = document.createElement('div');
     copy.className = 'activity-copy';
 
@@ -326,7 +326,7 @@ function renderSetupChecklist(backendStatus, rpcStatus, versionInfo = {}) {
 }
 
 function renderDetectedTabs() {
-  chrome.storage.local.get(['detectedActivities', 'selectedTabId'], (result) => {
+  chrome.storage.local.get(['detectedActivities', 'selectedTabId', 'logosOnly', 'privacyMode'], (result) => {
     const activities = Array.isArray(result.detectedActivities) ? result.detectedActivities : [];
     const selectedTabId = normalizeTabId(result.selectedTabId);
     const query = String(activitySearchInput?.value || '').trim().toLowerCase();
@@ -363,9 +363,9 @@ function renderDetectedTabs() {
       const main = document.createElement('div');
       main.className = 'tab-main';
 
-      const icon = createSiteIcon(activity.platform);
+      const icon = createSiteIcon(activity.largeImageKey || activity.platform);
 
-      const artwork = createActivityArtwork(activity);
+      const artwork = createActivityArtwork(result.logosOnly || result.privacyMode === 'platform' ? {} : activity);
 
       const info = document.createElement('div');
       info.className = 'tab-info';
@@ -386,8 +386,9 @@ function renderDetectedTabs() {
       button.textContent = isSelected ? 'Selected' : 'Use';
       button.disabled = tabId === null;
       button.addEventListener('click', () => {
-        sendRuntimeMessage({ action: 'selectActivityTab', tabId });
-        showToast(`Showing ${activity.platform || 'activity'} in Discord`);
+        chrome.runtime.sendMessage({ action: 'selectActivityTab', tabId }).then(result => {
+          showToast(result?.ok ? 'Selected ' + activity.platform : result?.reason || 'Check the companion connection');
+        }).catch(() => showToast('Could not reach the extension'));
       });
 
       card.append(main, button);
@@ -410,6 +411,19 @@ function createActivityArtwork(activity) {
   image.addEventListener('error', () => image.remove(), { once: true });
   return image;
 }
+
+const logosOnly = document.getElementById('logosOnly');
+chrome.storage.local.get(['logosOnly'], result => { logosOnly.checked = Boolean(result.logosOnly); });
+logosOnly.addEventListener('change', () => chrome.storage.local.set({ logosOnly: logosOnly.checked }));
+
+const siteSearch = document.getElementById('siteSearch');
+function filterSites() {
+  const term = siteSearch.value.trim().toLowerCase();
+  for (const chip of siteList.children) {
+    chip.style.display = (chip.textContent + ' ' + chip.querySelector('input').value).toLowerCase().includes(term) ? '' : 'none';
+  }
+}
+siteSearch.addEventListener('input', filterSites);
 
 function renderSiteToggles() {
   chrome.storage.local.get(['enabledSites'], (result) => {
@@ -435,6 +449,7 @@ function renderSiteToggles() {
       chip.append(input, createSiteIcon(value), text);
       siteList.appendChild(chip);
     }
+    filterSites();
   });
 }
 
@@ -531,6 +546,10 @@ pickBtns.forEach(btn => {
 });
 
 function updateMode(mode) {
+  if (location.search === '?artwork') {
+    document.body.classList.add('artwork-editor');
+    mode = 'manual';
+  }
   modeBtns.forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
@@ -545,7 +564,40 @@ function updateAutoPickMode(autoPickMode) {
   });
 }
 
-setActivityBtn.addEventListener('click', () => {
+const manualImage = document.getElementById('manualImage');
+const manualIcon = document.getElementById('manualIcon');
+const tabDraft = document.getElementById('tabDraft');
+const drafts = new Map();
+async function loadDrafts() {
+  const { blockedDomains = [], privacyMode } = await chrome.storage.local.get(['blockedDomains', 'privacyMode']);
+  if (privacyMode && privacyMode !== 'normal') {
+    tabDraft.disabled = true;
+    tabDraft.options[0].textContent = 'Tab drafts require normal privacy';
+    return;
+  }
+  const blocked = (Array.isArray(blockedDomains) ? blockedDomains : String(blockedDomains || '').split(','))
+    .map(s => s.trim().toLowerCase()).filter(Boolean);
+  const tabs = (await chrome.tabs.query({})).filter(tab => !tab.incognito && /^https?:\/\//i.test(tab.url || ''));
+  const policies = await chrome.runtime.sendMessage({ action: 'draftPolicies', hosts: tabs.map(tab => new URL(tab.url).host) });
+  for (const [index, tab] of tabs.entries()) {
+    if (policies[index] === 'block') continue;
+    const host = new URL(tab.url).hostname;
+    if (blocked.some(domain => host.includes(domain))) continue;
+    const title = policies[index] === 'name' ? '' : tab.title || '';
+    const key = String(tab.id);
+    drafts.set(key, { host, title });
+    tabDraft.add(new Option(title ? host + ' · ' + title : host, key));
+  }
+}
+loadDrafts();
+tabDraft.addEventListener('change', () => {
+  const draft = drafts.get(tabDraft.value);
+  if (!draft) return;
+  window.statusEditor.load({ title: draft.host.slice(0, 64), message: draft.title.slice(0, 128) });
+  manualMessageInput.focus();
+});
+
+setActivityBtn.addEventListener('click', async () => {
   const title = manualTitleInput.value.trim();
   const message = manualMessageInput.value.trim();
   const submessage = manualSubmessageInput.value.trim();
@@ -555,19 +607,20 @@ setActivityBtn.addEventListener('click', () => {
     return;
   }
 
-  sendRuntimeMessage({
-    action: 'setManualActivity',
-    title,
-    message,
-    submessage
-  });
-  manualTitleInput.value = '';
-  manualMessageInput.value = '';
-  manualSubmessageInput.value = '';
-  showToast('Manual activity sent');
+  setActivityBtn.disabled = true;
+  try {
+    const result = await chrome.runtime.sendMessage({
+      action: 'setManualActivity', ...window.statusEditor.request()
+    });
+    showToast(result?.ok ? 'Status updated' : result?.reason || 'Check the companion connection');
+  } catch (error) {
+    showToast(error.message || 'Could not reach the extension');
+  } finally {
+    setActivityBtn.disabled = false;
+  }
 });
 
-for (const input of [manualTitleInput, manualMessageInput, manualSubmessageInput]) {
+for (const input of [manualTitleInput, manualMessageInput, manualSubmessageInput, manualImage, manualIcon]) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       setActivityBtn.click();
@@ -635,9 +688,7 @@ quickStartClose.addEventListener('click', () => {
 });
 quickStartGuide.addEventListener('click', () => chrome.tabs.create({ url: SETUP_GUIDE_URL }));
 
-chrome.storage.local.get(['quickStartSeen'], result => {
-  if (!result.quickStartSeen) quickStart.removeAttribute('hidden');
-});
+
 
 function saveSiteToggles() {
   const enabledSites = Array.from(siteList.querySelectorAll('input[type="checkbox"]:checked'))

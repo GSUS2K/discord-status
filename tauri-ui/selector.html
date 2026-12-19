@@ -283,6 +283,9 @@
   </style>
   <link rel="stylesheet" href="selector-redesign.css">
   <link rel="stylesheet" href="selector-polish.css">
+  <link rel="stylesheet" href="artwork.css">
+  <link rel="stylesheet" href="release.css">
+  <link rel="stylesheet" href="quick.css">
 </head>
 <body>
   <main class="selector">
@@ -303,10 +306,14 @@
     </section>
 
     <section class="custom" aria-label="Custom status">
-      <input id="customTitle" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Custom title">
+      <input id="customTitle" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Custom title">
       <input id="customMessage" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Message">
       <input id="customSubmessage" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Submessage (optional)">
-      <button id="customSet" type="button">Set</button>
+      <input id="customImage" type="url" maxlength="300" placeholder="Thumbnail · public HTTPS URL" aria-label="Thumbnail URL">
+      <input id="customIcon" type="url" maxlength="300" placeholder="Badge · public HTTPS URL" aria-label="Badge icon URL">
+      <button id="customSet" type="button">Set status</button>
+      <button type="button" id="uploadArtwork" class="action-btn">Upload artwork</button>
+      <span id="customFeedback" role="status" style="grid-column:1/-1;font-size:11px;color:var(--muted)">Optional artwork must be publicly accessible to Discord.</span>
     </section>
 
     <section id="list" class="list"></section>
@@ -337,12 +344,15 @@
     const customTitle = document.getElementById('customTitle');
     const customMessage = document.getElementById('customMessage');
     const customSubmessage = document.getElementById('customSubmessage');
+    const customImage = document.getElementById('customImage');
+    const customIcon = document.getElementById('customIcon');
+    const customFeedback = document.getElementById('customFeedback');
     const customSet = document.getElementById('customSet');
     const autoMode = document.getElementById('autoMode');
     const list = document.getElementById('list');
     const shortcut = document.getElementById('shortcut');
     const SITE_ICON_ALIASES = {
-      googlemeet: 'meet',
+      googlemeet: 'meet', chesscom: 'chess', skribblio: 'skribbl', disney: 'disneyplus', vscodeweb: 'vscode', custom: 'manual',
       manualactivity: 'manual',
       visualstudiocode: 'vscode'
     };
@@ -354,6 +364,7 @@
     let activeFilter = 'all';
 
     function focusSearch() {
+      if (document.querySelector('dialog[open]') || document.activeElement?.closest('.custom')) return;
       requestAnimationFrame(() => {
         query.focus({ preventScroll: true });
         query.select();
@@ -428,7 +439,7 @@
         ].filter(Boolean).join(' ');
         button.type = 'button';
 
-        const icon = createSiteIcon(item.platform);
+        const icon = createSiteIcon(item.largeImageKey || item.platform);
         const artwork = createActivityArtwork(item);
         const media = document.createElement('div');
         media.className = 'item-media';
@@ -497,7 +508,7 @@
 
     function matchesFilter(item, filter) {
       if (filter === 'all') return true;
-      if (filter === 'custom') return String(item.platform || '').toLowerCase() === 'custom';
+      if (filter === 'custom') return String(item.platform || '').toLowerCase() === 'custom' || String(item.platform || '').toLowerCase() === 'manual';
       const source = `${item.platform || ''} ${item.state || ''}`.toLowerCase();
       if (filter === 'watching') return /watch|netflix|youtube|twitch|prime|hulu|disney|crunchy|hotstar|apple tv/.test(source);
       if (filter === 'listening') return /listen|spotify|music|soundcloud|bandcamp/.test(source);
@@ -576,7 +587,7 @@
 
     query.addEventListener('input', refreshFilter);
     for (const button of document.querySelectorAll('.filter')) {
-      button.addEventListener('pointerdown', event => {
+      button.addEventListener('click', event => {
         event.preventDefault();
         activeFilter = button.dataset.filter;
         document.querySelectorAll('.filter').forEach(item => item.classList.toggle('active', item === button));
@@ -584,7 +595,7 @@
         refreshFilter();
       });
     }
-    customSet.addEventListener('pointerdown', async event => {
+    customSet.addEventListener('click', async event => {
       event.preventDefault();
       setCustomStatus();
     });
@@ -597,22 +608,24 @@
       const title = customTitle.value.trim();
       const message = customMessage.value.trim();
       const submessage = customSubmessage.value.trim();
-      if (!title || isSelecting) return;
+      if (!title) { customTitle.focus(); customFeedback.textContent = 'Enter a title first.'; return; }
+      if (isSelecting) return;
       isSelecting = true;
       customSet.disabled = true;
       try {
-        status = await api.setCustomActivity({ title, message, submessage });
+        status = await api.setCustomActivity(window.statusEditor.request());
+        customFeedback.textContent = 'Status updated';
         query.value = '';
         refreshFilter();
       } catch (error) {
-        console.warn('Custom status failed', error);
+        customFeedback.textContent = String(error);
       } finally {
         customSet.disabled = false;
         isSelecting = false;
       }
     }
 
-    for (const input of [customTitle, customMessage, customSubmessage]) {
+    for (const input of [customTitle, customMessage, customSubmessage, customImage, customIcon]) {
       input.addEventListener('keydown', event => {
         if (event.key === 'Enter') {
           event.preventDefault();
@@ -621,7 +634,7 @@
       });
     }
     document.addEventListener('keydown', event => {
-      if (event.target === customTitle || event.target === customMessage || event.target === customSubmessage) return;
+      if (event.key !== 'Escape' && event.target.closest('.custom, .filters')) return;
       if (event.key === 'Escape') {
         api.hide();
       } else if (event.key === 'ArrowDown') {
@@ -663,5 +676,8 @@
     ensurePolling();
     load().catch(() => {});
   </script>
+  <script src="studio.js"></script>
+  <script src="artwork.js"></script>
+  <script src="quick.js"></script>
 </body>
 </html>

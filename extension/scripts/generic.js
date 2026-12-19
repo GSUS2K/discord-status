@@ -818,7 +818,7 @@ function detectActivity() {
   const hostname = window.location.hostname;
   
   for (const [domain, config] of Object.entries(PLATFORMS)) {
-    if (hostname.includes(domain)) {
+    if (hostname === domain || hostname.endsWith('.' + domain)) {
       try {
         return config.detect();
       } catch (error) {

@@ -1,0 +1,64 @@
+.artwork-picker {
+  width: min(380px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  background: #101c30;
+  border: 1px solid #344964;
+  border-radius: 16px;
+  padding: 18px;
+  color: #eff5ff;
+  font: 12px/1.45 Manrope, sans-serif;
+}
+.artwork-picker::backdrop { background: #030813ce; }
+.artwork-picker form, .artwork-picker label { display: grid; gap: 8px; min-width: 0; }
+.artwork-picker h2 { font-size: 18px; margin: 0; }
+.artwork-picker img { width: 72px; height: 72px; object-fit: contain; border-radius: 10px; justify-self: center; }
+.artwork-picker input, .artwork-picker select, .artwork-picker button {
+  font: inherit; min-width: 0; width: 100%; border-radius: 8px; padding: 7px;
+  color: inherit; background: #07101e; border: 1px solid #344964;
+}
+.artwork-picker details label { margin: 6px 0; }
+.artwork-picker small { color: #b4c5dd; font-size: 11px; }
+.artwork-picker summary, .artwork-picker button { cursor: pointer; }
+.artwork-picker summary { color: #9bbfff; }
+.artwork-picker output { color: #ffcf93; }
+.artwork-picker footer { display: flex; gap: 8px; }
+.artwork-picker button[type=submit] { background: #245adc; }
+.artwork-picker button:disabled { opacity: .55; }
+#uploadArtwork { grid-column: 1/-1; }
+.studio { grid-column: 1/-1; display: grid; gap: 8px; min-width: 0; font: 11px/1.45 Manrope, sans-serif; color: #dbe5fa; }
+.studio-line, .link-fields { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 6px; }
+.studio-line[hidden], .artwork-picker [hidden] { display: none; }
+.studio input, .studio button, .studio select { background: #0b172b; border: 1px solid #314969; padding: 6px 8px; border-radius: 8px; color: inherit; font: inherit; min-width: 0; min-height: 32px; color-scheme: dark; }
+.studio button, .studio summary { cursor: pointer; color: #a6c9ff; }
+.studio button:hover { border-color: #619dff; }
+.studio label { display: grid; gap: 3px; min-width: 0; }
+.studio details .studio-line { grid-template-columns: 1.5fr 1fr; margin-bottom: 6px; }
+.studio .link-fields { grid-template-columns: 1fr 1.6fr; margin-block: 8px; }
+.studio output { color: #9ecaff; overflow-wrap: anywhere; }
+.studio output:empty { display:none; }
+.presence-preview { border-radius: 10px; padding: 12px; display: grid; grid-template-columns: 60px minmax(0, 1fr); background: #20232e; gap: 14px; align-items: center; }
+.presence-preview .cover { position: relative; width: 60px; height: 60px; }
+.presence-preview img { border-radius: 10px; width: 100%; height: 100%; object-fit: cover; }
+.presence-preview img+img { position: absolute; right: -5px; bottom: -4px; width: 25px; height: 25px; border: 3px solid #20232e; border-radius: 50%; }
+.presence-preview strong, .presence-preview span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence-preview strong { font-size: 14px; color: white; }
+.link-preview { display: flex; gap: 4px; }
+.link-preview b { margin-top: 4px; padding: 3px 8px; background: #3d4050; border-radius: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.custom.visible { max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.artwork-picker .uploads > div { display: flex; gap: 6px; margin-top: 6px; }
+.artwork-picker .uploads button+button { width: auto; }
+.preferences { display: grid; gap: 10px; margin-block: 14px; padding: 16px; border: 1px solid #31415c; border-radius: 14px; background: #0c1729; color: #ecf3ff; font-size: 13px; }
+.preferences > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.preferences p, .preferences output { font-size: 12px; line-height: 1.5; color: #a7b9d3; margin: 0; }
+.preferences :is(input,select,button,textarea) { background: #142541; border: 1px solid #38557d; border-radius: 8px; font: inherit; color: #f4f8ff; padding: 9px; min-width: 0; width: auto; }
+.preferences button { cursor: pointer; }
+.preferences button:hover { border-color: #8db8ff; }
+.preferences input { flex: 1; }
+.preferences [hidden] { display:none!important; }
+.preferences #ruleList:empty,.preferences output:empty { display: none; }
+.preferences #ruleList button { font-size: 11px; }
+
+.preset-actions { display:flex; overflow-x:auto; gap:6px; scrollbar-width:thin; }
+.preset-actions:empty { display:none; }
+.preset-actions button { flex:none; max-width:190px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }

@@ -248,6 +248,7 @@ function setEnabledSiteValues(values) {
   for (const input of enabledSitesList.querySelectorAll('input[type="checkbox"]')) {
     input.checked = enabled.has(input.value);
   }
+  filterSites();
 }
 
 function showMessage(message, type) {
@@ -288,4 +289,45 @@ function updateStatusCards(payload, backendLabel = 'Online') {
   backendStatusValue.textContent = backendLabel;
   rpcStatusValue.textContent = payload.discord_rpc || 'unknown';
   lastActivityValue.textContent = payload.last_activity?.details || 'None';
+}
+
+// Keep unsaved controls mounted while switching groups.
+const groupNav = document.querySelector('.options-nav');
+const panels = document.querySelectorAll('.container > [data-group]');
+function showGroup(group) {
+  for (const panel of panels) panel.hidden = panel.dataset.group !== group;
+  for (const button of groupNav.children) button.setAttribute('aria-pressed', String(button.dataset.group === group));
+}
+for (const [group, label] of Object.entries({
+  connection: 'Connection', detection: 'Detection', privacy: 'Privacy & icons', backup: 'Backup', help: 'Community'
+})) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.dataset.group = group;
+  button.onclick = () => showGroup(group);
+  groupNav.append(button);
+}
+showGroup('connection');
+
+function filterSites() {
+  const query = document.getElementById('siteSearch').value.trim().toLowerCase();
+  let count = 0;
+  for (const row of enabledSitesList.children) {
+    row.hidden = !row.textContent.toLowerCase().includes(query);
+    if (!row.hidden) count++;
+  }
+  document.getElementById('siteCount').textContent =
+    (count ? count + ' shown' : 'No matches') + ' · ' + getEnabledSiteValues().length + ' enabled overall';
+  for (const id of ['enableShown', 'disableShown']) document.getElementById(id).disabled = !count;
+}
+document.getElementById('siteSearch').addEventListener('input', filterSites);
+enabledSitesList.addEventListener('change', filterSites);
+for (const id of ['enableShown', 'disableShown']) {
+  document.getElementById(id).onclick = () => {
+    for (const row of enabledSitesList.children) {
+      if (!row.hidden) row.querySelector('input').checked = id === 'enableShown';
+    }
+    filterSites();
+  };
 }

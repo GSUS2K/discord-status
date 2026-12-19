@@ -1,0 +1,16 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CompanionStartup" Guid="*">
+        <RegistryValue Root="HKCU" Key="Software\gsus\Discord Status Companion"
+                       Name="StartupIntegration" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <CustomAction Id="RegisterCompanionStartup" FileKey="Path" ExeCommand="--register-startup" Return="ignore" />
+    <CustomAction Id="RemoveCompanionStartup" FileKey="Path" ExeCommand="--unregister-startup" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RegisterCompanionStartup" After="InstallFinalize">NOT REMOVE</Custom>
+      <Custom Action="RemoveCompanionStartup" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

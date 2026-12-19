@@ -85,6 +85,7 @@ let settings = {
   staleThresholdMs: DEFAULT_STALE_THRESHOLD_MS,
   logLevel: 'info',
   privacyMode: 'normal',
+  logosOnly: false,
   incognitoNever: true,
   requirePlayingSites: DEFAULT_REQUIRE_PLAYING_SITES,
   blockedDomains: [],
@@ -92,6 +93,124 @@ let settings = {
 };
 
 log('info', 'Service worker started');
+
+function sendManual(request, sendResponse) {
+  if (!isEnabled) {
+    log('warn', 'Manual activity ignored while disabled');
+    sendResponse({ ok: false, reason: 'Enable sharing first' });
+    return;
+  }
+
+  if (settings.privacyMode !== 'normal') {
+    sendResponse({ ok: false, reason: 'Switch to normal privacy to share a custom status' });
+    return;
+  }
+  if (request.expiresAt && request.expiresAt <= Date.now()) {
+    sendResponse({ ok: false, reason: 'Status has already expired' });
+    return;
+  }
+  const thumbnailUrl = String(request.thumbnailUrl || '').trim();
+  const iconUrl = String(request.iconUrl || '').trim();
+  if ([thumbnailUrl, iconUrl].some(value => value && !validArtwork(value))) {
+    sendResponse({ ok: false, reason: 'Use a direct HTTPS image URL (max 300 characters, no SVG)' });
+    return;
+  }
+  const activityName = String(request.title || request.activity || 'Custom Status').trim();
+  const details = String(request.message || 'Custom activity').trim();
+  const state = String(request.submessage || '').trim();
+
+  currentActivity = {
+    id: 'manual:extension',
+    activityName,
+    details,
+    state,
+    largeImageKey: 'manual',
+    largeImageText: activityName,
+    thumbnailUrl,
+    smallImageKey: iconUrl || undefined,
+    smallImageText: iconUrl ? activityName : undefined,
+    buttons: request.buttons || [],
+    expiresAt: request.expiresAt || null,
+    platform: 'Manual',
+    lastSeen: Date.now()
+  };
+  mode = 'manual';
+  companionManualModeActive = false;
+  selectedTabId = null;
+  chrome.storage.local.set({ mode, selectedTabId: null, companionSelectedActivityId: currentActivity.id });
+  log('info', 'Manual activity set', { title: currentActivity.activityName });
+  updateDiscordStatus(currentActivity).then(ok => sendResponse({ ok: Boolean(ok) }));
+  return true;
+}
+
+const scheduleAlarm = 'scheduledDiscordStatus';
+let startingSchedule = false;
+async function checkSchedule() {
+  if (startingSchedule) return;
+  startingSchedule = true;
+  try {
+    const { scheduledStatus: job, enabled, privacyMode } = await chrome.storage.local.get(['scheduledStatus', 'enabled', 'privacyMode']);
+    if (!job) return;
+    if (job.startAt > Date.now()) {
+      await chrome.alarms.create(scheduleAlarm, { when: job.startAt });
+      return;
+    }
+    if (enabled === false || (privacyMode && privacyMode !== 'normal') ||
+        (job.request.expiresAt && job.request.expiresAt <= Date.now())) {
+      await chrome.storage.local.remove('scheduledStatus');
+      return;
+    }
+    const result = await new Promise(resolve => sendManual(job.request, resolve));
+    const latest = (await chrome.storage.local.get('scheduledStatus')).scheduledStatus;
+    if (latest?.startAt !== job.startAt) return;
+    if (result?.ok) await chrome.storage.local.remove('scheduledStatus');
+    else await chrome.alarms.create(scheduleAlarm, { delayInMinutes: 1 });
+  } finally { startingSchedule = false; }
+}
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === scheduleAlarm) checkSchedule();
+});
+
+function setBrowserSharing(enabled) {
+    isEnabled = Boolean(enabled);
+    chrome.storage.local.set({ enabled: isEnabled });
+    log('info', 'Status toggled', { enabled: isEnabled });
+
+    if (!isEnabled) {
+      currentActivity = null;
+      clearDiscordStatus();
+    } else if (mode === 'auto') {
+      refreshOpenTabs();
+      applyBestActivity();
+    }
+}
+
+async function runCommand(command) {
+  const data = await chrome.storage.local.get(['enabled', 'mode', 'privacyMode', 'presetQueue', 'lastPreset']);
+  if (command === 'toggle-sharing') {
+    setBrowserSharing(data.enabled === false);
+    return;
+  }
+  if (command === 'clear-status') {
+    currentActivity = lastActivity = selectedTabId = null;
+    await chrome.storage.local.set({ selectedTabId: null });
+    await clearDiscordStatus();
+    return;
+  }
+  if (command !== 'next-preset') return;
+  const items = data.presetQueue || [];
+  if (!items.length || data.enabled === false || (data.privacyMode && data.privacyMode !== 'normal')) {
+    return chrome.action.openPopup?.();
+  }
+  const item = items[(items.findIndex(p => p.title === data.lastPreset) + 1) % items.length];
+  const result = await new Promise(resolve => sendManual({ ...item,
+    expiresAt: item.minutes ? Date.now() + Number(item.minutes) * 60000 : null }, resolve));
+  if (result?.ok) await chrome.storage.local.set({ lastPreset: item.title });
+  else await chrome.action.openPopup?.();
+}
+chrome.commands?.onCommand.addListener(command => {
+  runCommand(command).catch(error => log('warn', 'Shortcut failed', { error: error.message }));
+});
 
 // Initialize
 chrome.storage.local.get([
@@ -106,6 +225,7 @@ chrome.storage.local.get([
   'staleThresholdMs',
   'logLevel',
   'privacyMode',
+  'logosOnly', 'siteRules',
   'incognitoNever',
   'requirePlayingSites',
   'requirePlayingConfigured',
@@ -118,15 +238,24 @@ chrome.storage.local.get([
   selectedTabId = normalizeTabId(result.selectedTabId);
   settings = normalizeSettings(result);
   activityRegistry = arrayToRegistry(result.detectedActivities || []);
+  removeDisabledActivities();
   log('info', 'Initialized', { enabled: isEnabled, mode, selectedTabId, settings });
   startTimers();
   refreshBackendHealth();
   syncActiveTab();
   refreshOpenTabs();
+  checkSchedule();
 });
 
 // Listen for messages from popup and content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'draftPolicies') {
+    if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+    chrome.storage.local.get(['siteRules'], ({ siteRules = [] }) => {
+      sendResponse(request.hosts.map(host => siteRules.find(rule => rule.name === siteForUrl('https://' + host + '/'))?.privacy || 'normal'));
+    });
+    return true;
+  }
   if (request.action === 'clearLogs') {
     chrome.storage.local.set({ activityLogs: [] }, () => {
       sendResponse({ ok: true });
@@ -137,17 +266,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   log('debug', 'Message received', { action: request.action, from: sender.url || sender.tab?.url || 'extension' });
   
   if (request.action === 'toggleStatus') {
-    isEnabled = Boolean(request.enabled);
-    chrome.storage.local.set({ enabled: isEnabled });
-    log('info', 'Status toggled', { enabled: isEnabled });
-
-    if (!isEnabled) {
-      currentActivity = null;
-      clearDiscordStatus();
-    } else if (mode === 'auto') {
-      refreshOpenTabs();
-      applyBestActivity();
-    }
+    setBrowserSharing(request.enabled);
   } else if (request.action === 'changeMode') {
     mode = normalizeMode(request.mode);
     chrome.storage.local.set({ mode });
@@ -196,32 +315,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     log('info', 'Playing-only rules changed', { requirePlayingSites });
     applyBestActivity();
   } else if (request.action === 'setManualActivity') {
-    if (!isEnabled) {
-      log('warn', 'Manual activity ignored while disabled');
-      sendResponse({ ok: false, reason: 'disabled' });
-      return;
-    }
-
-    const activityName = String(request.title || request.activity || 'Custom Status').trim();
-    const details = String(request.message || 'Custom activity').trim();
-    const state = String(request.submessage || '').trim();
-
-    currentActivity = {
-      id: 'manual:extension',
-      activityName,
-      details,
-      state,
-      largeImageKey: 'manual',
-      largeImageText: 'Custom Browser Presence',
-      platform: 'Manual',
-      lastSeen: Date.now()
-    };
-    mode = 'manual';
-    companionManualModeActive = false;
-    selectedTabId = null;
-    chrome.storage.local.set({ mode, selectedTabId: null, companionSelectedActivityId: currentActivity.id });
-    log('info', 'Manual activity set', { title: currentActivity.activityName });
-    updateDiscordStatus(currentActivity);
+    return sendManual(request, sendResponse);
   } else if (request.action === 'clearActivity') {
     currentActivity = null;
     lastActivity = null;
@@ -229,7 +323,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     chrome.storage.local.set({ selectedTabId: null });
     clearDiscordStatus();
   } else if (request.action === 'selectActivityTab') {
-    selectedTabId = normalizeTabId(request.tabId);
+    const requestedTab = normalizeTabId(request.tabId);
+    const candidate = activityRegistry[requestedTab];
+    if (requestedTab !== null && (!isEnabled || !candidate || getRuleBlockReason(candidate) ||
+        !isSiteEnabled(candidate, candidate.sourceUrl || candidate.url))) {
+      sendResponse({ ok: false, reason: 'This tab is unavailable or sharing is disabled' });
+      return;
+    }
+    selectedTabId = requestedTab;
     chrome.storage.local.set({ selectedTabId });
 
     if (selectedTabId === null) {
@@ -248,10 +349,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       companionManualModeActive = false;
       chrome.storage.local.set({ mode, companionSelectedActivityId: selectedActivity.id || `tab:${selectedTabId}` });
       currentActivity = selectedActivity;
-      updateDiscordStatus(currentActivity);
-    } else {
-      currentActivity = null;
-      clearDiscordStatus();
+      updateDiscordStatus(currentActivity).then(ok => sendResponse({ ok: Boolean(ok) }));
+      return true;
     }
   } else if (request.action === 'activityDetected') {
     const tabId = sender.tab?.id;
@@ -333,6 +432,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     'staleThresholdMs',
     'logLevel',
     'privacyMode',
+    'logosOnly', 'siteRules',
     'incognitoNever',
     'requirePlayingSites',
     'requirePlayingConfigured',
@@ -348,6 +448,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       'staleThresholdMs',
       'logLevel',
       'privacyMode',
+      'logosOnly', 'siteRules',
       'incognitoNever',
       'requirePlayingSites',
       'requirePlayingConfigured',
@@ -357,6 +458,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       settings = normalizeSettings(result);
       log('info', 'Settings reloaded', { settings });
       removeDisabledActivities();
+      if (settings.privacyMode === 'private') clearDiscordStatus();
+      else if (mode === 'auto' && isEnabled) applyBestActivity();
       startTimers();
       refreshBackendHealth();
     });
@@ -398,17 +501,20 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (tabId !== activeTabId || !changeInfo.url) {
+  if (!changeInfo.url) {
     return;
   }
 
-  if (!isUrlSupported(changeInfo.url)) {
+  const previous = activityRegistry[tabId];
+  if (!previous && tabId !== activeTabId) return;
+  if (previous && (!isUrlSupported(changeInfo.url) || siteForUrl(previous.sourceUrl) !== siteForUrl(changeInfo.url))) {
+    if (selectedTabId === tabId) selectedTabId = null;
     delete activityRegistry[tabId];
     persistActivityRegistry();
   }
 
   if (mode === 'auto' && isEnabled) {
-    requestTabActivity(tabId);
+    if (isUrlSupported(changeInfo.url)) requestTabActivity(tabId);
     applyBestActivity();
   }
 });
@@ -464,6 +570,8 @@ function normalizeSettings(values = {}) {
     staleThresholdMs,
     logLevel,
     privacyMode,
+    logosOnly: Boolean(values.logosOnly),
+    siteRules: Array.isArray(values.siteRules) ? values.siteRules : [],
     incognitoNever,
     requirePlayingSites,
     blockedDomains,
@@ -491,7 +599,7 @@ function looksLikeCompanionStatus(payload) {
 }
 
 async function fetchCompanionHealth(serverUrl) {
-  const response = await fetch(`${serverUrl}/health`, {
+  const response = await fetch(`${serverUrl}/health?extension=${encodeURIComponent(EXTENSION_VERSION)}`, {
     cache: 'no-store',
     redirect: 'manual'
   });
@@ -578,8 +686,8 @@ function registryToArray() {
 
 function persistActivityRegistry() {
   chrome.storage.local.set({
-    detectedActivities: registryToArray(),
-    currentActivity,
+    detectedActivities: registryToArray().map(privacyTransformActivity).filter(Boolean),
+    currentActivity: privacyTransformActivity(currentActivity),
     selectedTabId
   });
 }
@@ -605,7 +713,7 @@ function applyBestActivity() {
   if (currentActivity) {
     updateDiscordStatus(currentActivity);
   } else {
-    clearDiscordStatus();
+    clearDiscordStatus(true);
   }
 }
 
@@ -663,7 +771,7 @@ function removeDisabledActivities() {
   let changed = false;
 
   for (const [tabId, activity] of Object.entries(activityRegistry)) {
-    if (!isSiteEnabled(activity, activity.sourceUrl || activity.url || '')) {
+    if (!isSiteEnabled(activity, activity.sourceUrl || activity.url || '') || getRuleBlockReason(activity)) {
       delete activityRegistry[tabId];
       changed = true;
     }
@@ -732,12 +840,7 @@ function injectTabDetector(tab) {
 }
 
 function contentScriptsForUrl(url = '') {
-  const lowerUrl = String(url || '').toLowerCase();
-  if (lowerUrl.includes('netflix.com')) return CONTENT_SCRIPT_FILES.netflix;
-  if (lowerUrl.includes('youtube.com') && !lowerUrl.includes('music.youtube.com')) return CONTENT_SCRIPT_FILES.youtube;
-  if (lowerUrl.includes('spotify.com')) return CONTENT_SCRIPT_FILES.spotify;
-  if (lowerUrl.includes('meet.google.com')) return CONTENT_SCRIPT_FILES.meet;
-  return CONTENT_SCRIPT_FILES.generic;
+  return CONTENT_SCRIPT_FILES[siteForUrl(url)] || CONTENT_SCRIPT_FILES.generic;
 }
 
 function requestTabActivity(tabId) {
@@ -760,51 +863,49 @@ function syncActiveTab() {
   });
 }
 
+// Match host boundaries, never site names in page paths or query strings.
+function siteForUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { return ''; }
+  if (url.protocol !== 'https:') return '';
+  const host = url.hostname.replace(/^www\./, '');
+  const aliases = {
+    'music.youtube.com': 'youtubemusic', 'meet.google.com': 'meet', 'docs.google.com': 'googledocs',
+    'tv.apple.com': 'appletv', 'music.apple.com': 'applemusic', 'open.spotify.com': 'spotify',
+    'vscode.dev': 'vscode', 'github.dev': 'vscode', 'linear.app': 'linear', 'notion.so': 'notion',
+    'x.com': 'twitter', 'store.steampowered.com': 'steam', 'steamcommunity.com': 'steam',
+    'skribbl.io': 'skribbl', 'twitch.tv': 'twitch', 'en.wikipedia.org': 'wikipedia',
+    'coursera.org': 'coursera', 'khanacademy.org': 'khanacademy', 'lichess.org': 'lichess'
+  };
+  if (Object.hasOwn(aliases, host)) return aliases[host];
+  if (host === 'atlassian.net' || host.endsWith('.atlassian.net')) return 'jira';
+  if (host.endsWith('.bandcamp.com')) return 'bandcamp';
+  if (host === 'amazon.com' && url.pathname.startsWith('/gp/video/')) return 'primevideo';
+  const standard = ['youtube', 'netflix', 'hotstar', 'crunchyroll', 'spotify', 'discord', 'github',
+    'chatgpt', 'google', 'primevideo', 'hulu', 'disneyplus', 'soundcloud', 'bandcamp', 'figma',
+    'canva', 'udemy', 'leetcode', 'reddit', 'twitter', 'instagram', 'linkedin', 'chess', 'geoguessr'];
+  return standard.find(site => host === site + '.com') || '';
+}
+
 function isUrlSupported(url = '') {
-  if (!/^https?:\/\//i.test(url)) return false;
-  if (isBlockedDomain(url)) return false;
-  return settings.enabledSites.some(site => siteMatchesUrl(site, url));
+  return !isBlockedDomain(url) && settings.enabledSites.includes(siteForUrl(url));
 }
 
 function isSiteEnabled(activity, url = '') {
-  if (settings.enabledSites.length === 0) return false;
-  const platform = String(activity?.platform || '').toLowerCase().replace(/\s+/g, '');
-  const haystack = `${platform} ${url}`.toLowerCase();
-  return settings.enabledSites.some(site => haystack.includes(site) || siteMatchesUrl(site, url));
-}
-
-function siteMatchesUrl(site, url = '') {
-  const key = String(site || '').toLowerCase();
-  const lowerUrl = String(url || '').toLowerCase();
-  const aliases = {
-    youtubemusic: ['music.youtube.com'],
-    primevideo: ['primevideo.com', 'amazon.com/gp/video'],
-    disneyplus: ['disneyplus.com'],
-    appletv: ['tv.apple.com'],
-    applemusic: ['music.apple.com'],
-    googledocs: ['docs.google.com'],
-    vscode: ['vscode.dev', 'github.dev'],
-    jira: ['atlassian.net'],
-    twitter: ['x.com', 'twitter.com'],
-    chess: ['chess.com']
-  };
-  return lowerUrl.includes(key) || (aliases[key] || []).some(alias => lowerUrl.includes(alias));
+  return url ? isUrlSupported(url) : settings.enabledSites.includes(siteKeyForActivity(activity));
 }
 
 function siteKeyForActivity(activity = {}) {
-  const platform = String(activity.platform || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const source = String(activity.sourceUrl || activity.url || '').toLowerCase();
-  const aliases = {
-    googlemeet: 'meet',
-    ytmusic: 'youtubemusic',
-    youtube: source.includes('music.youtube.com') ? 'youtubemusic' : 'youtube',
-    appletv: 'appletv',
-    applemusic: 'applemusic',
-    googledocs: 'googledocs',
-    visualstudiocode: 'vscode',
-    x: 'twitter'
-  };
-  return aliases[platform] || platform || '';
+  return siteForUrl(activity.sourceUrl || activity.url) || activity.largeImageKey ||
+    String(activity.platform || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function validArtwork(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      url.href.length <= 300 && !/\.svg$/i.test(url.pathname);
+  } catch { return false; }
 }
 
 function isBlockedDomain(url = '') {
@@ -828,6 +929,7 @@ function getRuleBlockReason(activity) {
   }
 
   const siteKey = siteKeyForActivity(activity);
+  if (settings.siteRules?.some(rule => rule.name === siteKey && rule.privacy === 'block')) return 'site-blocked';
   if (settings.requirePlayingSites.includes(siteKey) && activity.isPlaying === false) {
     return 'not-playing';
   }
@@ -842,14 +944,32 @@ function getRuleBlockReason(activity) {
 function privacyTransformActivity(activity) {
   if (!activity || settings.privacyMode === 'private') return null;
 
-  if (settings.privacyMode !== 'platform') {
-    return activity;
+  const rule = settings.siteRules?.find(item => item.name === siteKeyForActivity(activity));
+  if (rule?.privacy === 'block') return null;
+  const icon = validArtwork(rule?.icon) ? rule.icon : '';
+  if (settings.privacyMode !== 'platform' && rule?.privacy !== 'name') {
+    if (activity.tabId == null) return activity;
+    const thumbnailUrl = icon || (!settings.logosOnly && validArtwork(activity.thumbnailUrl) ? activity.thumbnailUrl : '');
+    if (rule?.profile?.trim()) {
+      return { id: activity.id, tabId: activity.tabId, platform: activity.platform,
+        details: rule.profile.trim().slice(0, 100), state: activity.platform, tabTitle: activity.platform,
+        largeImageKey: siteKeyForActivity(activity), thumbnailUrl: icon, lastSeen: activity.lastSeen,
+        isActiveTab: activity.isActiveTab };
+    }
+    return { ...activity, thumbnailUrl };
   }
 
   const platform = activity.platform || 'Browser';
   const action = activity.isPlaying === false ? 'Paused on' : actionForPlatform(platform);
   return {
-    ...activity,
+    id: activity.id,
+    tabId: activity.tabId,
+    platform,
+    largeImageKey: siteKeyForActivity(activity),
+    largeImageText: platform,
+    thumbnailUrl: icon,
+    lastSeen: activity.lastSeen,
+    isActiveTab: activity.isActiveTab,
     details: `${action} ${platform}`,
     state: 'Private mode',
     tabTitle: platform
@@ -915,6 +1035,7 @@ async function updateDiscordStatus(activity) {
     }
     chrome.storage.local.set({ backendStatus: 'connected', discordRpcStatus: 'connected' });
     log('info', 'Activity sent successfully', { serverUrl });
+    return true;
   } catch (error) {
     chrome.storage.local.set({ backendStatus: 'unreachable' });
     log('warn', 'Backend not reachable', { error: error.message });
@@ -931,6 +1052,7 @@ function sendActivityToBackend(serverUrl, activity) {
 
 async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
   const activities = registryToArray()
+    .filter(item => !getRuleBlockReason(item) && isSiteEnabled(item, item.sourceUrl || item.url))
     .map(privacyTransformActivity)
     .filter(Boolean)
     .map(normalizeActivityForBackend);
@@ -976,11 +1098,13 @@ function normalizeActivityForBackend(activity) {
   };
 }
 
-async function clearDiscordStatus() {
+async function clearDiscordStatus(automatic = false) {
   try {
     const discovered = await discoverBackendServer();
     const serverUrl = discovered?.serverUrl || settings.serverUrl;
 
+    if (automatic && (discovered?.health?.selected_activity_id === 'manual:companion' ||
+        discovered?.health?.selected_activity_id?.startsWith('system:'))) return;
     await fetch(`${serverUrl}/api/clear-activity`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
@@ -1009,6 +1133,7 @@ async function refreshBackendHealth() {
     chrome.storage.local.set({
       backendStatus: 'connected',
       discordRpcStatus: discovered.health.discord_rpc || 'disconnected',
+      privacyShield: Boolean(discovered.health.privacy_shield),
       companionVersion: discovered.health.companion_version || null,
       companionExpectedExtensionVersion: discovered.health.expected_extension_version || null,
       extensionVersion: EXTENSION_VERSION
@@ -1043,14 +1168,12 @@ function syncCompanionSelection(health = {}) {
     mode = isBrowserTabSelection ? 'auto' : 'manual';
     selectedTabId = selectedTab;
     const companionActivity = activityFromCompanionSnapshot(health.last_activity);
-    if (companionActivity) {
-      currentActivity = companionActivity;
-    }
+    currentActivity = companionActivity;
     chrome.storage.local.set({
       mode,
       selectedTabId,
       companionSelectedActivityId: selectedId,
-      ...(companionActivity ? { currentActivity: companionActivity } : {})
+      currentActivity: companionActivity
     });
     return;
   }
@@ -1093,6 +1216,8 @@ function activityFromCompanionSnapshot(snapshot) {
     state: snapshot.state || 'Active',
     url: snapshot.url || '',
     sourceUrl: snapshot.url || '',
+    activityName: snapshot.activityName || '',
+    thumbnailUrl: snapshot.thumbnailUrl || '',
     largeImageKey: snapshot.largeImageKey || null,
     smallImageKey: snapshot.smallImageKey || null,
     isActiveTab: Boolean(snapshot.isActiveTab),

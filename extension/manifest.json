@@ -2,10 +2,17 @@
   "manifest_version": 3,
   "name": "Discord Status",
   "short_name": "Discord Status",
-  "version": "1.0.51",
+  "version": "1.0.53",
   "description": "Show supported browser activity as Discord Rich Presence using Discord Status Companion.",
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+D" } },
+    "toggle-sharing": { "suggested_key": { "default": "Alt+Shift+P" }, "description": "Pause or resume browser sharing" },
+    "clear-status": { "suggested_key": { "default": "Alt+Shift+C" }, "description": "Clear the current status once" },
+    "next-preset": { "suggested_key": { "default": "Alt+Shift+N" }, "description": "Publish the next saved browser preset" }
+  },
   "permissions": [
     "tabs",
+    "alarms",
     "storage",
     "scripting"
   ],

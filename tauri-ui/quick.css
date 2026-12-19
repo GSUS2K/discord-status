@@ -1,0 +1,63 @@
+body .quick-tools,dialog.quick-panel .quick-tabs,.quick-panel .quick-head,.pick-list>div {
+  display:flex; gap:6px; align-items:center; justify-content:space-between;
+}
+body .quick-tools { margin:0 0 10px; flex-wrap:wrap }
+.quick-tools button,dialog.quick-panel :is(button,select) {
+  flex:auto; width:auto; height:auto; min-width:0; min-height:32px; padding:6px 9px;
+  display:flex; align-items:center; gap:8px; justify-content:center;
+  border-radius:9px; border:1px solid #354860; color:#e4eeff; background:#17263b;
+  cursor:pointer; font:700 12px/1.4 Manrope,sans-serif; text-transform:none; letter-spacing:normal;
+}
+.quick-tools button { font-size:11px; padding:5px 6px }
+.quick-tools button.shield-on { background:#034d45; color:#b6ffef; border-color:#61ebc7 }
+dialog.quick-panel {
+  box-sizing:border-box; position:fixed; inset:0; margin:auto; padding:16px; width:min(440px,94vw);
+  max-height:92vh; overflow:auto; color:#f6f9ff; background:var(--quick-bg,#101d32);
+  border:1px solid #456284; border-radius:18px; box-shadow:0 20px 60px #0008; font:14px/1.5 Manrope,sans-serif;
+}
+dialog.quick-panel::backdrop { background:#030b19cf }
+.quick-panel [hidden] { display:none!important }
+.quick-panel .quick-head { font:700 21px Outfit,sans-serif; margin-bottom:14px }
+.quick-panel .quick-head button,.quick-panel .pick-list button:first-child { flex:none }
+.quick-panel .quick-tabs { margin-bottom:12px }
+.quick-panel p { font:13px/1.5 Manrope,sans-serif; color:#bccce2; margin:10px 0; white-space:pre-line }
+.quick-panel .keys-list,.quick-panel .pick-list { display:grid; gap:6px }
+.quick-panel .keys-list { grid-template-columns:repeat(2,minmax(0,1fr)) }
+dialog.quick-panel .keys-list button,dialog.quick-panel .pick-list button { justify-content:flex-start; text-align:left; overflow-wrap:anywhere }
+.quick-panel .keys-list kbd { flex:none; color:var(--quick-accent); border:1px solid currentColor; border-radius:6px; font:bold 13px monospace; padding:3px 6px }
+.quick-panel label { display:flex; align-items:center; justify-content:space-between; margin:12px 0; color:inherit }
+dialog.quick-panel select { flex:none; width:54% }
+dialog.quick-panel button[aria-pressed=true],dialog.quick-panel button:hover,.quick-tools button:hover { border-color:var(--quick-accent); color:var(--quick-accent) }
+.quick-panel output { display:block; color:#ffd097; overflow-wrap:anywhere; margin-top:6px }
+.quick-panel .shortcut-help button { margin-top:10px }
+body .search .quick-tools { flex:none; margin:0 }
+.search .quick-tools button:not([data-alt]) { display:none }
+.search .quick-tools [data-alt] { font-size:0 }
+.search .quick-tools [data-alt]::before { content:"Alt"; font-size:12px }
+html { --quick-accent:#94c6ff }
+html[data-accent=mint] { --quick-accent:#7be5bd }
+html[data-accent=violet] { --quick-accent:#d0adff }
+html[data-accent=amber] { --quick-accent:#ffd17d }
+html[data-theme=forest] { --quick-bg:#0a241f; --quick-card:#12362e }
+html[data-theme=slate] { --quick-bg:#18191d; --quick-card:#292b31 }
+html[data-theme=contrast] { --quick-bg:#000; --quick-card:#090909 }
+html[data-theme]:not([data-theme=navy]) :is(body,.shell,.popover,.selector,main,aside,dialog.release-panel) { background:var(--quick-bg)!important }
+html[data-theme]:not([data-theme=navy]) :is(.panel,.section,.card,.row,.activity-choice,.tab-card,.studio,#releaseHub,.quick-tools button,.quick-panel button) { background:var(--quick-card)!important }
+html[data-theme=contrast] :is(p,span,label,small,.desc,.hint,.subtle,.lede,.setting-copy) { color:white!important }
+html[data-theme=contrast] :is(button,input,select,.panel,.section) { border:1px solid #fff!important }
+html[data-accent] :is(button,input,select,textarea):focus-visible { outline:2px solid var(--quick-accent)!important; outline-offset:2px }
+html[data-accent] :is(.nav-button.active,.filter.active,.mode-btn.active,.section-title,.options-nav button[aria-pressed=true]) { color:var(--quick-accent)!important; border-color:var(--quick-accent)!important; background:#13263e!important }
+html[data-accent]:not([data-accent=blue]) :is(.primary,.select-action,#saveBtn,#saveSettings,.quick-panel button[aria-pressed=true]) { background:var(--quick-accent)!important; color:#101928!important }
+html[data-density=compact] :is(.panel,.card,.section,.row,.tab-card,.activity-choice,.setting-group,.guide-step,.site-option) { padding:8px!important; margin-bottom:6px!important }
+html[data-density=compact] :is(.content,.shell,.grid,.site-grid) { gap:6px!important }
+html[data-size="110"] { --quick-text:15px }
+html[data-size="120"] { --quick-text:17px }
+html[data-size]:not([data-size="100"]) :is(.hint,.desc,.subtle,.lede,.setting-copy,.setting-title,.tab-title,.activity-title,.activity-meta,.title,.status-value,p,label,input,select,button:not([data-alt]),.quick-panel button) { font-size:var(--quick-text)!important; line-height:1.4!important; white-space:normal; overflow-wrap:anywhere }
+@media(max-width:360px) { .quick-panel .keys-list { grid-template-columns:1fr } }
+
+
+.release-panel progress { width:100%; height:9px; accent-color:#58ddb3 }
+.release-panel #diagnosis { color:#e2edff; padding:10px; border-radius:10px; background:#0c1526 }
+dialog.release-panel button:is([data-retry],[data-next]) { background:#25457a }
+.selector .search { display:flex; align-items:center }
+.selector .search #query { min-width:0; flex:1 }

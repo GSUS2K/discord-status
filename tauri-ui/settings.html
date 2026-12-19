@@ -513,6 +513,9 @@
   <link rel="stylesheet" href="settings-redesign.css">
   <link rel="stylesheet" href="settings-polish.css">
   <link rel="stylesheet" href="settings-fixes.css">
+  <link rel="stylesheet" href="artwork.css">
+  <link rel="stylesheet" href="release.css">
+  <link rel="stylesheet" href="quick.css">
 </head>
 <body>
   <div class="shell">
@@ -532,6 +535,7 @@
     </aside>
 
     <main>
+    <div id="releaseHub"></div>
       <section id="general" class="view active">
         <h1>General</h1>
         <div class="lede">Control how the companion behaves in the background.</div>
@@ -625,12 +629,41 @@
             </div>
           </div>
         </section>
+        <section class="panel preferences"><label for="idleMinutes">Clear presence when idle</label>
+          <select id="idleMinutes"><option value="0">Off</option><option value="1">1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+          <p>Hide all activity after no keyboard or mouse input. Resume sharing on return. Linux needs xprintidle on X11.</p>
+        </section>
+        <section id="transfer" class="panel preferences">
+          <strong>Settings and presets</strong>
+          <p>Export a local backup or review one before restoring it. Only import files you trust. Restoring replaces this app’s settings and saved presets.</p>
+          <div><button type="button" id="exportPrefs">Export JSON</button>
+          <button type="button" id="importPrefs">Import JSON</button>
+          <input type="file" accept="application/json,.json" id="backupFile" hidden></div>
+          <textarea hidden id="backupText" aria-label="Backup JSON" rows="4"></textarea>
+          <button type="button" id="restorePrefs" hidden>Replace settings and presets</button>
+          <output role="status"></output>
+        </section>
       </section>
 
       <section id="desktop-apps" class="view">
         <h1>Desktop apps</h1>
         <div class="lede">Choose whether desktop programs can appear in Discord, and allow only the apps you trust.</div>
 
+        <section class="panel preferences" id="rulesPanel">
+        <strong>Artwork and privacy rules</strong>
+        <p>Choose what to show for this source. A block takes priority over automatic detection.</p>
+        <div><input type="text" placeholder="Process name, e.g. Code" list="appNames" id="ruleName" aria-label="Application name"><datalist id="appNames"></datalist>
+        <select id="rulePrivacy" aria-label="Privacy"><option value="normal">Show details</option><option value="name">Name only</option><option value="block">Never share</option></select></div>
+        <label for="ruleProfile">Automatic profile</label>
+        <input id="ruleProfile" list="profileIdeas" placeholder="Use detected title or choose a profile" maxlength="100">
+        <datalist id="profileIdeas"><option value="Gaming"><option value="Deep work"><option value="Studying"><option value="Streaming"></datalist>
+        <p>Choose a profile or type your own status. It replaces the title whenever this source is shared with Show details. Privacy restrictions always win.</p>
+        <div><input id="ruleIcon" type="url" maxlength="300" placeholder="Optional HTTPS icon URL" aria-label="Custom icon">
+        <button type="button" id="uploadArtwork">Upload icon</button></div>
+        <div><button type="button" id="saveRule">Save rule</button><button type="button" id="removeRule">Remove rule</button></div>
+        <div id="ruleList"></div>
+        <output role="status"></output>
+      </section>
         <section class="desktop-summary">
           <div><span>DESKTOP STATUS</span><strong id="desktopModeState">Disabled</strong><small>Browser activity continues to work when this is off.</small></div>
           <label class="toggle">
@@ -733,7 +766,7 @@
 
       <section id="updates-view" class="view">
         <h1>Updates</h1>
-        <div class="lede">Open the latest GitHub release and copy diagnostics when something feels off.</div>
+        <div class="lede">Compare your installed versions, read release notes or copy diagnostics for support.</div>
 
         <section class="panel">
           <div class="row">
@@ -750,7 +783,7 @@
           </div>
           <div class="row">
             <div class="actions">
-              <button id="checkUpdates" class="command primary">Open Latest Release</button>
+              <button id="checkUpdates" class="command primary">Check for updates</button>
               <button id="installUpdates" class="command">Copy Diagnostics</button>
             </div>
           </div>
@@ -766,7 +799,7 @@
     const activityStatus = {
       getStatus: () => invoke('get_status'),
       getSettings: () => invoke('get_settings'),
-      setSettings: settings => invoke('set_settings', { settings }),
+      setSettings: (settings, launchChanged) => invoke('set_settings', { settings, launchChanged }),
       startBackend: () => invoke('start_backend'),
       stopBackend: () => invoke('stop_backend'),
       restartBackend: () => invoke('restart_backend'),
@@ -864,6 +897,7 @@
     }
 
     function setStatus(status) {
+      window.releaseHub?.sync?.(status);
       setStatusLine(document.getElementById('backend'), status.backend, 'backend');
       setStatusLine(document.getElementById('discord'), status.discord, 'discord');
       document.getElementById('activity').textContent = status.lastActivity || 'None';
@@ -878,7 +912,6 @@
       document.getElementById('backendUrl').value = status.url || 'http://localhost:17654';
       const update = status.update || {};
       document.getElementById('currentVersion').textContent = update.version ? `v${update.version}` : 'Unknown';
-      document.getElementById('updateStatus').textContent = update.message || 'Ready';
       document.getElementById('installUpdates').disabled = false;
       currentStatus = status;
       renderSystemApps();
@@ -890,6 +923,7 @@
       for (const input of settingInputs) {
         input.checked = Boolean(settings[input.id]);
       }
+      document.getElementById('idleMinutes').value = settings.idleMinutes || 0;
       portInput.value = settings.port || 17654;
       selectorShortcutInput.value = settings.selectorShortcut || 'CommandOrControl+Shift+Y';
       settingsShortcutInput.value = settings.settingsShortcut || 'CommandOrControl+Alt+Shift+S';
@@ -1032,17 +1066,28 @@
       }
     }
 
-    async function saveSettings() {
+    window.addEventListener('focus', async () => {
+      try {
+        const latest = await activityStatus.getSettings();
+        document.getElementById('launchAtLogin').checked = latest.launchAtLogin;
+      } catch (error) {
+        toast(errorMessage(error), 'bad');
+      }
+    });
+
+    async function saveSettings(event) {
       try {
         await activityStatus.setSettings(Object.fromEntries(
           [
             ...settingInputs.map(input => [input.id, input.checked]),
             ['port', Number(portInput.value)],
+            ['idleMinutes', Number(document.getElementById('idleMinutes').value)],
+            ['appRules', currentSettings?.appRules || []],
             ['selectorShortcut', selectorShortcutInput.value.trim()],
             ['settingsShortcut', settingsShortcutInput.value.trim()],
             ['systemActivityAllowedApps', currentSettings?.systemActivityAllowedApps || []]
           ]
-        ));
+        ), event?.target?.id === 'launchAtLogin');
         await loadSettings();
         toast('Settings saved.');
       } catch (error) {
@@ -1077,6 +1122,7 @@
     for (const input of settingInputs) {
       input.addEventListener('change', saveSettings);
     }
+    document.getElementById('idleMinutes').addEventListener('change', saveSettings);
     portInput.addEventListener('change', saveSettings);
     selectorShortcutInput.addEventListener('change', saveSettings);
     settingsShortcutInput.addEventListener('change', saveSettings);
@@ -1164,7 +1210,7 @@
         toast(errorMessage(error), 'bad');
       }
     });
-    document.getElementById('checkUpdates').addEventListener('click', () => runAction(activityStatus.checkForUpdates, 'Latest release opened.'));
+    document.getElementById('checkUpdates').addEventListener('click', () => { window.releaseHub.open('updates'); window.releaseHub.check(true); });
     document.getElementById('installUpdates').addEventListener('click', async () => {
       try {
         const status = await activityStatus.getStatus();
@@ -1198,5 +1244,9 @@
     refresh();
     setInterval(refresh, 2500);
   </script>
+  <script src="preferences.js"></script>
+  <script src="artwork.js"></script>
+  <script src="release.js"></script>
+  <script src="quick.js"></script>
 </body>
 </html>

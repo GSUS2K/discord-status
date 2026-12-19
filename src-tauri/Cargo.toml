@@ -1,6 +1,6 @@
 [package]
 name = "activity-status-companion"
-version = "1.0.51"
+version = "1.0.53"
 description = "Small cross-platform companion for Discord Status"
 authors = ["GSUS2K <ganesh21112000@gmail.com>"]
 edition = "2021"
@@ -10,6 +10,7 @@ license = "MIT"
 tauri-build = { version = "2.5.1", features = [] }
 
 [dependencies]
+reqwest = { version = "0.13.3", default-features = false, features = ["native-tls", "json"] }
 axum = "0.8.7"
 arboard = "3.6.1"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "serde"] }
@@ -25,3 +26,6 @@ tauri-plugin-shell = "2.3.1"
 tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 tower-http = { version = "0.6.6", features = ["cors"] }
 tauri-plugin-global-shortcut = "2.3.1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55.0"

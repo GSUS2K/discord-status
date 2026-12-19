@@ -30,7 +30,13 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, Runtime, State as TauriState, WebviewWindow,
     WindowEvent,
 };
+#[cfg(not(windows))]
 use tauri_plugin_autostart::ManagerExt;
+#[cfg(windows)]
+mod startup;
+mod artwork;
+mod presence;
+use presence::{AppRule, Link, Schedule};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::oneshot;
 use tower_http::cors::CorsLayer;
@@ -55,6 +61,8 @@ struct AppState {
 
 struct InnerState {
     settings: Settings,
+    idle: bool,
+    scheduled: Option<Schedule>,
     rpc: Option<DiscordIpcClient>,
     rpc_connected: bool,
     rpc_connecting: bool,
@@ -63,6 +71,8 @@ struct InnerState {
     activity_inbox: Vec<ActivityEntry>,
     selected_activity_id: Option<String>,
     last_extension_seen: Option<String>,
+    privacy_shield: bool,
+    extension_version: Option<String>,
     system_activity: Option<SystemActivity>,
     system_apps: Vec<SystemActivity>,
     last_log: String,
@@ -85,6 +95,10 @@ struct Settings {
     system_activity_enabled: bool,
     #[serde(default)]
     system_activity_allowed_apps: Vec<String>,
+    #[serde(default)]
+    idle_minutes: u32,
+    #[serde(default)]
+    app_rules: Vec<AppRule>,
     #[serde(default = "default_selector_shortcut")]
     selector_shortcut: String,
     #[serde(default = "default_settings_shortcut")]
@@ -104,6 +118,7 @@ struct ActivitySnapshot {
     url: Option<String>,
     is_active_tab: bool,
     large_image_key: Option<String>,
+    thumbnail_url: Option<String>,
     small_image_key: Option<String>,
     updated_at: String,
 }
@@ -134,6 +149,9 @@ struct ActivityEntry {
     media_duration: Option<f64>,
     is_active_tab: bool,
     last_seen: i64,
+    #[serde(default)]
+    buttons: Vec<Link>,
+    expires_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -152,6 +170,8 @@ struct CompanionStatus {
     current_activity_id: Option<String>,
     extension_connected: bool,
     last_extension_seen: Option<String>,
+    privacy_shield: bool,
+    extension_version: Option<String>,
     system_activity: Option<SystemActivity>,
     system_apps: Vec<SystemActivity>,
     update: UpdateStatus,
@@ -165,6 +185,7 @@ struct SystemActivity {
     details: String,
     window_title: Option<String>,
     icon_key: String,
+    artwork: Option<String>,
     is_foreground: bool,
     updated_at: String,
 }
@@ -190,6 +211,8 @@ struct ApiStatus {
     selected_activity_id: Option<String>,
     extension_connected: bool,
     last_extension_seen: Option<String>,
+    privacy_shield: bool,
+    extension_version: Option<String>,
     system_activity: Option<SystemActivity>,
     system_apps: Vec<SystemActivity>,
     uptime_seconds: u64,
@@ -223,6 +246,9 @@ struct IncomingActivity {
     source_url: Option<String>,
     is_active_tab: Option<bool>,
     last_seen: Option<i64>,
+    #[serde(default)]
+    buttons: Vec<Link>,
+    expires_at: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -239,13 +265,20 @@ struct SelectActivityRequest {
     selected_activity_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CustomActivityRequest {
     title: String,
     message: String,
     #[serde(default)]
     submessage: String,
+    #[serde(default)]
+    thumbnail_url: String,
+    #[serde(default)]
+    icon_url: String,
+    #[serde(default)]
+    buttons: Vec<Link>,
+    expires_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -255,14 +288,12 @@ struct ApiMessage {
     timestamp: String,
 }
 
-#[tokio::main]
-async fn main() {
-    configure_linux_webkit_workarounds();
-
-    let settings = read_settings();
-    let state = AppState {
-        inner: Arc::new(Mutex::new(InnerState {
-            settings: settings.clone(),
+impl InnerState {
+    fn new(settings: Settings, scheduled: Option<Schedule>) -> Self {
+        Self {
+            settings,
+            idle: false,
+            scheduled,
             rpc: None,
             rpc_connected: false,
             rpc_connecting: false,
@@ -271,12 +302,38 @@ async fn main() {
             activity_inbox: Vec::new(),
             selected_activity_id: None,
             last_extension_seen: None,
+            privacy_shield: settings_path().is_some_and(|p| p.with_file_name("privacy.lock").exists()),
+            extension_version: None,
             system_activity: None,
             system_apps: Vec::new(),
             last_log: "Companion ready.".to_string(),
             started_at: Instant::now(),
             shutdown: None,
-        })),
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    #[cfg(windows)]
+    if let Some(action) = std::env::args().nth(1) {
+        let result = match action.as_str() {
+            "--register-startup" => Some(startup::sync(None).map(|_| ())),
+            "--unregister-startup" => Some(startup::remove()),
+            _ => None,
+        };
+        if let Some(result) = result {
+            if result.is_err() {
+                std::process::exit(1);
+            }
+            return;
+        }
+    }
+    configure_linux_webkit_workarounds();
+
+    let settings = read_settings();
+    let state = AppState {
+        inner: Arc::new(Mutex::new(InnerState::new(settings.clone(), presence::read_schedule()))),
     };
 
     tauri::Builder::default()
@@ -302,10 +359,17 @@ async fn main() {
             reconnect_rpc,
             select_activity_id,
             set_custom_activity,
+            toggle_privacy,
+            clear_now,
+            presence::schedule_status,
+            presence::scheduled_status,
             show_selector,
             hide_selector,
             open_chrome_extensions,
             open_setup_guide,
+            open_extension_store,
+            artwork::upload_artwork,
+            artwork::remove_artwork,
             open_discord_server,
             copy_text,
             check_for_updates,
@@ -324,6 +388,14 @@ async fn main() {
             if let Err(error) = register_global_shortcuts(app.handle(), &settings) {
                 set_log(&state, format!("Global shortcut setup failed: {error}"));
             }
+            #[cfg(windows)]
+            if !cfg!(debug_assertions) {
+                match startup::sync(None) {
+                    Ok(enabled) => state.inner.lock().unwrap().settings.launch_at_login = enabled,
+                    Err(error) => set_log(&state, format!("Launch at login setup failed: {error}")),
+                }
+            }
+            #[cfg(not(windows))]
             if let Err(error) = apply_launch_at_login(app.handle(), settings.launch_at_login) {
                 set_log(&state, format!("Launch at login setup failed: {error}"));
             }
@@ -337,6 +409,7 @@ async fn main() {
                     emit_status(&app_handle, &state);
                 });
             }
+            presence::spawn_clock(app.handle().clone(), state.clone());
             spawn_system_activity_monitor(app.handle().clone(), state.clone());
             Ok(())
         })
@@ -558,23 +631,42 @@ async fn get_status(state: TauriState<'_, AppState>) -> Result<CompanionStatus, 
 
 #[tauri::command]
 async fn get_settings(state: TauriState<'_, AppState>) -> Result<Settings, String> {
-    Ok(state
-        .inner
-        .lock()
-        .map_err(|error| error.to_string())?
-        .settings
-        .clone())
+    let settings = state.inner.lock().map_err(|error| error.to_string())?.settings.clone();
+    #[cfg(windows)]
+    let settings = Settings {
+        launch_at_login: startup::enabled().map_err(|error| error.to_string())?,
+        ..settings
+    };
+    Ok(settings)
 }
 
 #[tauri::command]
 async fn set_settings(
     app: AppHandle,
     settings: Settings,
+    launch_changed: Option<bool>,
     state: TauriState<'_, AppState>,
 ) -> Result<Settings, String> {
     let settings = normalize_settings(settings);
-    register_global_shortcuts(&app, &settings)?;
-    apply_launch_at_login(&app, settings.launch_at_login)?;
+    if let Err(error) = register_global_shortcuts(&app, &settings) {
+        let previous = state.inner.lock().expect("state poisoned").settings.clone();
+        let _ = register_global_shortcuts(&app, &previous);
+        return Err(error);
+    }
+    #[cfg(windows)]
+    let settings = Settings {
+        launch_at_login: if launch_changed.unwrap_or(false) {
+            startup::sync(Some(settings.launch_at_login))
+        } else {
+            startup::enabled()
+        }.map_err(|error| error.to_string())?,
+        ..settings
+    };
+    #[cfg(not(windows))]
+    {
+        let _ = launch_changed;
+        apply_launch_at_login(&app, settings.launch_at_login)?;
+    }
     let mut browser_fallback = None;
     let mut should_clear_system_status = false;
     {
@@ -609,6 +701,13 @@ async fn set_settings(
                             .cloned()
                     });
                 should_clear_system_status = browser_fallback.is_none();
+            }
+        }
+        if inner.settings.app_rules != settings.app_rules {
+            inner.system_apps = presence::filter_apps(std::mem::take(&mut inner.system_apps), &settings.app_rules);
+            inner.system_activity = inner.system_activity.take().and_then(|app| presence::filter_app(app, &settings.app_rules));
+            if inner.last_activity.as_ref().and_then(|a| a.id.as_deref()).is_some_and(|id| id.starts_with("system:")) {
+                presence::hide(&mut inner);
             }
         }
         inner.settings = settings.clone();
@@ -747,18 +846,67 @@ async fn select_activity_id(
     Ok(companion_status(&state))
 }
 
+fn switch_shield(state: &AppState) -> Result<bool, String> {
+    let path = settings_path().ok_or("Settings folder unavailable")?.with_file_name("privacy.lock");
+    let mut inner = state.inner.lock().expect("state poisoned");
+    let enable = !inner.privacy_shield;
+    if enable {
+        inner.privacy_shield = true;
+        inner.last_activity = None;
+        inner.selected_activity_id = None;
+        inner.activity_inbox.clear();
+        if let Some(mut rpc) = inner.rpc.take() {
+            if rpc.clear_activity().is_ok() {
+                inner.rpc = Some(rpc);
+            } else {
+                close_rpc_client(Some(rpc));
+                inner.rpc_connected = false;
+            }
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(path, b"on"))
+            .map_err(|_| "Shield active for this session only. Cannot save preference.")?;
+    } else {
+        if let Err(error) = std::fs::remove_file(path) {
+            if error.kind() != std::io::ErrorKind::NotFound { return Err(error.to_string()); }
+        }
+        inner.privacy_shield = false;
+    }
+    inner.last_log = if enable { "Privacy shield on" } else { "Privacy shield off" }.into();
+    Ok(enable)
+}
+
+#[tauri::command]
+fn toggle_privacy(app: AppHandle, state: TauriState<'_, AppState>) -> Result<bool, String> {
+    let result = switch_shield(&state);
+    emit_status(&app, &state);
+    result
+}
+
+#[tauri::command]
+fn clear_now(app: AppHandle, state: TauriState<'_, AppState>) -> Result<(), String> {
+    let (code, _) = clear_activity_response(&state);
+    emit_status(&app, &state);
+    if code.is_success() { Ok(()) } else { Err("Discord is disconnected".into()) }
+}
+
 #[tauri::command]
 async fn set_custom_activity(
     app: AppHandle,
     request: CustomActivityRequest,
     state: TauriState<'_, AppState>,
 ) -> Result<CompanionStatus, String> {
+    publish_custom(&state, request)?;
+    emit_status(&app, &state);
+    Ok(companion_status(&state))
+}
+
+fn publish_custom(state: &AppState, request: CustomActivityRequest) -> Result<(), String> {
+    presence::validate_custom(&request)?;
     let title = request.title.trim();
     let message = request.message.trim();
     let submessage = request.submessage.trim();
-    if title.is_empty() {
-        return Err("Add a title first.".to_string());
-    }
+    let thumbnail = custom_image(&request.thumbnail_url)?;
+    let icon = custom_image(&request.icon_url)?;
     let activity = IncomingActivity {
         id: Some(COMPANION_CUSTOM_ACTIVITY_ID.to_string()),
         tab_id: None,
@@ -777,9 +925,9 @@ async fn set_custom_activity(
         episode_label: None,
         platform: Some("Custom".to_string()),
         large_image_key: Some("manual".to_string()),
-        large_image_text: Some("Custom Discord status".to_string()),
-        thumbnail_url: None,
-        small_image_key: None,
+        large_image_text: Some(title.to_string()),
+        thumbnail_url: thumbnail,
+        small_image_key: icon,
         small_image_text: None,
         is_playing: None,
         media_current_time: None,
@@ -788,9 +936,12 @@ async fn set_custom_activity(
         source_url: None,
         is_active_tab: Some(false),
         last_seen: Some(now_millis()),
+        buttons: request.buttons,
+        expires_at: request.expires_at,
     };
     {
         let mut inner = state.inner.lock().map_err(|error| error.to_string())?;
+        if inner.privacy_shield { return Err("Privacy shield is on".into()); }
         let entry = activity_entry_from_payload(&activity);
         inner.activity_inbox.retain(|item| item.id != entry.id);
         inner.activity_inbox.insert(0, entry);
@@ -800,8 +951,7 @@ async fn set_custom_activity(
     if !status.is_success() {
         return Err(message.0.message);
     }
-    emit_status(&app, &state);
-    Ok(companion_status(&state))
+    Ok(())
 }
 
 #[tauri::command]
@@ -821,6 +971,11 @@ async fn hide_selector(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn open_chrome_extensions() -> Result<(), String> {
     open_chrome_url("chrome://extensions/")
+}
+
+#[tauri::command]
+async fn open_extension_store() -> Result<(), String> {
+    open::that("https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd").map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -919,7 +1074,7 @@ async fn refresh_system_apps(
     let snapshots = detect_running_apps();
     {
         let mut inner = state.inner.lock().map_err(|error| error.to_string())?;
-        inner.system_apps = snapshots;
+        inner.system_apps = presence::filter_apps(snapshots, &inner.settings.app_rules);
         inner.system_activity = inner
             .system_apps
             .iter()
@@ -1038,6 +1193,8 @@ async fn start_server(state: AppState) -> Result<(), String> {
 
     let router = Router::new()
         .route("/health", get(health))
+        .route("/api/artwork", post(artwork::web_upload).layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024)))
+        .route("/api/artwork/remove", post(artwork::web_remove))
         .route("/api/status", get(api_status))
         .route("/api/update-activity", post(update_activity))
         .route("/api/report-activities", post(report_activities))
@@ -1229,6 +1386,7 @@ fn mark_extension_seen(state: &AppState) {
     }
 }
 
+#[cfg(not(windows))]
 fn apply_launch_at_login<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<(), String> {
     let autolaunch = app.autolaunch();
     let is_enabled = autolaunch.is_enabled().map_err(|error| error.to_string())?;
@@ -1292,44 +1450,28 @@ fn spawn_system_activity_monitor(app: AppHandle, state: AppState) {
                 continue;
             }
 
-            let snapshots = detect_running_apps();
-            let Some(foreground) = snapshots
-                .iter()
-                .find(|activity| activity.is_foreground)
-                .cloned()
-                .or_else(detect_foreground_app)
-            else {
-                continue;
-            };
-            let app_name = foreground.app_name.clone();
-            let allowed = settings
-                .system_activity_allowed_apps
-                .iter()
-                .map(|value| value.to_lowercase())
-                .collect::<Vec<_>>();
-            let is_allowed = !allowed.is_empty()
-                && allowed
-                    .iter()
-                    .any(|value| app_name.to_lowercase().contains(value));
-
+            let raw = detect_running_apps();
+            let foreground = raw.iter().find(|a| a.is_foreground).cloned().or_else(detect_foreground_app);
+            let snapshots = presence::filter_apps(raw, &settings.app_rules);
+            let foreground = foreground.and_then(|app| presence::filter_app(app, &settings.app_rules));
+            let is_allowed = foreground.as_ref().is_some_and(|app| settings.system_activity_allowed_apps
+                .iter().any(|name| name.eq_ignore_ascii_case(&app.app_name)));
             let snapshot = foreground;
             let (selected_system, should_apply_auto_system, should_clear_removed_selection) = {
                 let mut inner = match state.inner.lock() {
                     Ok(inner) => inner,
                     Err(_) => continue,
                 };
+                if inner.settings.app_rules != settings.app_rules { continue; }
                 if !inner.settings.system_activity_enabled {
                     inner.system_activity = None;
                     inner.system_apps.clear();
                     continue;
                 }
-                inner.system_activity = Some(snapshot.clone());
-                inner.system_apps = if snapshots.is_empty() {
-                    vec![snapshot.clone()]
-                } else {
-                    snapshots.clone()
-                };
-                let mut selected_removed = false;
+                inner.system_activity = snapshot.clone();
+                inner.system_apps = snapshots;
+                let mut selected_removed = !is_allowed && inner.selected_activity_id.is_none()
+                    && inner.last_activity.as_ref().and_then(|a| a.id.as_deref()).is_some_and(|id| id.starts_with("system:"));
                 let mut selected_system = None;
                 if let Some(selected) = inner.selected_activity_id.as_deref() {
                     if selected.starts_with("system:") {
@@ -1359,33 +1501,9 @@ fn spawn_system_activity_monitor(app: AppHandle, state: AppState) {
                 let payload = payload_from_activity_entry(&system_activity_entry(&system));
                 let _ = apply_activity_payload(&state, payload);
             } else if should_apply_auto_system {
-                let payload = IncomingActivity {
-                    id: Some(snapshot.id.clone()),
-                    tab_id: None,
-                    tab_title: snapshot.window_title.clone(),
-                    activity_name: None,
-                    details: Some(snapshot.details.clone()),
-                    state: Some(system_activity_state(&snapshot)),
-                    series_title: None,
-                    season_number: None,
-                    episode_number: None,
-                    episode_title: None,
-                    episode_label: None,
-                    platform: Some(snapshot.app_name.clone()),
-                    large_image_key: Some(snapshot.icon_key.clone()),
-                    large_image_text: Some(format!("Using {}", snapshot.app_name)),
-                    thumbnail_url: None,
-                    small_image_key: None,
-                    small_image_text: None,
-                    is_playing: None,
-                    media_current_time: None,
-                    media_duration: None,
-                    url: None,
-                    source_url: None,
-                    is_active_tab: Some(false),
-                    last_seen: Some(now_millis()),
-                };
-                let _ = apply_activity_payload(&state, payload);
+                if let Some(system) = snapshot {
+                    let _ = apply_activity_payload(&state, payload_from_activity_entry(&system_activity_entry(&system)));
+                }
             } else if should_clear_removed_selection {
                 let _ = clear_activity_response(&state);
             }
@@ -1410,6 +1528,7 @@ fn system_activity_snapshot(
             .unwrap_or_else(|| format!("Using {app_name}")),
         window_title,
         icon_key: system_icon_key(app_name).to_string(),
+        artwork: system_thumbnail(app_name),
         is_foreground: foreground
             .map(|value| value.eq_ignore_ascii_case(app_name))
             .unwrap_or(false),
@@ -1449,43 +1568,58 @@ fn normalize_app_key(value: &str) -> String {
         .collect::<String>()
 }
 
+fn system_thumbnail(name: &str) -> Option<String> {
+    match normalize_app_key(name.trim_end_matches(".exe")).as_str() {
+        "devenv" | "visualstudio" | "microsoftvisualstudio" | "visualstudio2022" =>
+            Some("https://img.icons8.com/color/240/visual-studio--v2.png".into()),
+        _ => None,
+    }
+}
+
 fn system_icon_key(app_name: &str) -> &'static str {
-    let key = normalize_app_key(app_name);
+    let key = normalize_app_key(app_name.trim_end_matches(".exe"));
     match key.as_str() {
-        "discord" => "discord",
+        "discord" | "discordptb" | "discordcanary" => "discord",
         "googlechrome" | "chrome" => "chrome",
         "safari" => "safari",
         "firefox" => "firefox",
         "microsoftedge" | "msedge" => "edge",
         "arc" => "arc",
         "spotify" => "spotify",
-        "visualstudiocode" | "code" | "vscode" => "vscode",
+        "visualstudiocode" | "code" | "vscode" | "codeinsiders" | "vscodium" => "vscode",
+        "devenv" | "visualstudio" | "microsoftvisualstudio" | "visualstudio2022" => "coding",
+        "idea64" | "pycharm64" | "webstorm64" | "rider64" | "cursor" | "sublimetext"
+        | "notepad" | "notepadplusplus" | "androidstudio" | "studio64" | "xcode" => "coding",
+        "brave" | "vivaldi" | "opera" | "operagx" | "zen" | "chromium" => "browser",
+        "winword" | "excel" | "powerpnt" | "acrord32" | "acrobat" => "reading",
+        "photoshop" | "illustrator" | "gimp" | "inkscape" => "designing",
+        "minecraft" | "minecraftlauncher" => "minecraft",
         "githubdesktop" => "github",
         "steam" => "steam",
         "epicgameslauncher" | "epicgames" => "epicgames",
-        "riotclient" | "riotgames" => "riotgames",
-        "valorant" => "valorant",
+        "riotclient" | "riotclientservices" | "riotgames" => "riotgames",
+        "valorant" | "valorantwin64shipping" => "valorant",
         "leagueclient" | "leagueoflegends" | "leagueclientux" => "leagueoflegends",
-        "roblox" | "robloxplayer" => "roblox",
+        "roblox" | "robloxplayer" | "robloxplayerbeta" => "roblox",
         "osu" => "osu",
-        "battlenet" | "battle.net" | "battle.netlauncher" => "battlenet",
+        "battlenet" | "battlenetlauncher" | "battle.net" | "battle.netlauncher" => "battlenet",
         "notion" => "notion",
         "figma" => "figma",
         "slack" => "slack",
-        "microsoftteams" | "teams" => "teams",
+        "microsoftteams" | "teams" | "msteams" => "teams",
         "zoom" => "zoom",
         "telegram" => "telegram",
         "whatsapp" => "whatsapp",
-        "obs" | "obsstudio" => "obs",
+        "obs" | "obs64" | "obs32" | "obsstudio" => "obs",
         "vlc" | "vlcmediaplayer" => "vlc",
         "blender" => "blender",
         "terminal" | "iterm2" => "terminal",
         "windowsterminal" => "windowsterminal",
-        "powershell" => "powershell",
+        "powershell" | "pwsh" => "powershell",
         "cmd" | "commandprompt" => "cmd",
         "finder" => "finder",
         "explorer" | "fileexplorer" => "files",
-        _ => "manual",
+        _ => "system",
     }
 }
 
@@ -1551,6 +1685,37 @@ mod tests {
     };
 
     #[test]
+    fn shield_blocks_every_source_before_connecting_to_discord() {
+        use super::*;
+        let mut inner = InnerState::new(read_settings(), None);
+        inner.privacy_shield = true;
+        let state = AppState { inner: Arc::new(Mutex::new(inner)) };
+        for id in ["manual:companion", "manual:extension", "tab:1", "system:code"] {
+            let payload = serde_json::from_value(serde_json::json!({"id":id,"details":"Private"})).unwrap();
+            assert_eq!(apply_activity_payload(&state, payload).0, StatusCode::FORBIDDEN);
+        }
+        assert!(companion_status(&state).privacy_shield && api_status_payload(&state).privacy_shield);
+    }
+
+    #[test]
+    fn desktop_assets_and_custom_images() {
+        assert_eq!(super::system_icon_key("devenv.exe"), "coding");
+        assert!(super::system_thumbnail("devenv").is_some());
+        for name in ["Code", "obs64", "VLC", "Excel", "unknown"] {
+            let key = super::system_icon_key(name);
+            assert!(super::bundled_icon_url(key).ends_with(&format!("/{key}.png")));
+        }
+        assert!(super::bundled_icon_url("../private").ends_with("/browsing.png"));
+        assert_eq!(super::system_icon_key("Code"), "vscode");
+        assert_eq!(super::system_icon_key("obs64"), "obs");
+        assert_eq!(super::system_icon_key("unknown"), "system");
+        assert!(super::custom_image("https://example.org/image.png").is_ok());
+        for invalid in ["file:///C:/pic.png", "http://localhost", "https://a:b@example.com/a", "https://example.com/a.svg"] {
+            assert!(super::custom_image(invalid).is_err());
+        }
+    }
+
+    #[test]
     fn vlc_titles_show_the_movie_without_player_suffix() {
         assert_eq!(
             clean_system_window_title(
@@ -1591,6 +1756,7 @@ mod tests {
             details: "Example window".to_string(),
             window_title: Some("Example window".to_string()),
             icon_key: "manual".to_string(),
+            artwork: None,
             is_foreground: true,
             updated_at: "2026-08-21T00:00:00Z".to_string(),
         };
@@ -1634,7 +1800,7 @@ fn detect_foreground_app() -> Option<SystemActivity> {
             &[
                 "-NoProfile",
                 "-Command",
-                "Add-Type @'\nusing System;\nusing System.Runtime.InteropServices;\npublic class W { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId); }\n'@; $hwnd=[W]::GetForegroundWindow(); [uint32]$pid=0; [void][W]::GetWindowThreadProcessId($hwnd,[ref]$pid); $p=Get-Process -Id $pid; \"$($p.ProcessName)`t$($p.MainWindowTitle)\"",
+                "Add-Type @'\nusing System;\nusing System.Runtime.InteropServices;\npublic class W { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId); }\n'@; $hwnd=[W]::GetForegroundWindow(); [uint32]$foregroundPid=0; [void][W]::GetWindowThreadProcessId($hwnd,[ref]$foregroundPid); $p=Get-Process -Id $foregroundPid -ErrorAction Stop; \"$($p.ProcessName)`t$($p.MainWindowTitle)\"",
             ],
         )
         .and_then(|value| parse_app_title_line(&value))
@@ -1794,7 +1960,16 @@ fn status_result(status: std::process::ExitStatus) -> Result<(), String> {
     }
 }
 
-async fn health(State(state): State<AppState>) -> impl IntoResponse {
+#[derive(Deserialize)]
+struct HealthQuery { extension: Option<String> }
+
+async fn health(State(state): State<AppState>, axum::extract::Query(query): axum::extract::Query<HealthQuery>) -> impl IntoResponse {
+    if let Some(version) = query.extension.filter(|v| v.len() <= 32 && v.split('.').count() == 3 && v.split('.').all(|n| n.parse::<u32>().is_ok())) {
+        if let Ok(mut inner) = state.inner.lock() {
+            inner.extension_version = Some(version);
+            inner.last_extension_seen = Some(Utc::now().to_rfc3339());
+        }
+    }
     Json(api_status_payload(&state))
 }
 
@@ -1876,7 +2051,7 @@ async fn report_activities(
     Json(report): Json<ActivityReport>,
 ) -> impl IntoResponse {
     mark_extension_seen(&state);
-    let activities = normalize_activity_report(report.activities);
+    let activities = normalize_activity_report(report.activities, report.selected_activity_id.as_deref());
     let incoming_selected_id = report.selected_activity_id.clone();
     let previous_selected_id = state
         .inner
@@ -2013,9 +2188,10 @@ fn select_activity_from_inbox(
     selected
 }
 
-fn normalize_activity_report(activities: Vec<IncomingActivity>) -> Vec<IncomingActivity> {
+fn normalize_activity_report(activities: Vec<IncomingActivity>, selected: Option<&str>) -> Vec<IncomingActivity> {
     let mut entries = activities
         .into_iter()
+        .filter(|activity| activity.expires_at.is_none_or(|end| end > now_millis()))
         .filter(|activity| {
             activity
                 .details
@@ -2033,6 +2209,11 @@ fn normalize_activity_report(activities: Vec<IncomingActivity>) -> Vec<IncomingA
             .cmp(&a.is_active_tab.unwrap_or(false))
             .then_with(|| b_time.cmp(&a_time))
     });
+    if let Some(id) = selected {
+        if let Some(index) = entries.iter().position(|entry| activity_id(entry) == id) {
+            entries[..=index].rotate_right(1);
+        }
+    }
     entries.truncate(20);
     entries
 }
@@ -2093,6 +2274,8 @@ fn activity_entry_from_payload(payload: &IncomingActivity) -> ActivityEntry {
         media_duration: payload.media_duration,
         is_active_tab: payload.is_active_tab.unwrap_or(false),
         last_seen: payload.last_seen.unwrap_or_else(now_millis),
+        buttons: payload.buttons.clone(),
+        expires_at: payload.expires_at,
     }
 }
 
@@ -2128,6 +2311,8 @@ fn payload_from_activity_entry(entry: &ActivityEntry) -> IncomingActivity {
         source_url: entry.url.clone(),
         is_active_tab: Some(entry.is_active_tab),
         last_seen: Some(entry.last_seen),
+        buttons: entry.buttons.clone(),
+        expires_at: entry.expires_at,
     }
 }
 
@@ -2234,9 +2419,15 @@ fn asset_key_for_platform(platform: &str) -> &'static str {
         "crunchyroll" => "crunchyroll",
         "wikipedia" => "wikipedia",
         "google" => "google",
-        "manual" => "manual",
-        _ => "manual",
+        "manual" | "custom" => "manual",
+        _ => "browsing",
     }
+}
+
+fn bundled_icon_url(key: &str) -> String {
+    const ICONS: &[&str] = include!(concat!(env!("OUT_DIR"), "/icon_keys.rs"));
+    let key = if ICONS.contains(&key) { key } else { "browsing" };
+    format!("https://raw.githubusercontent.com/GSUS2K/discord-status/main/extension/site-icons/{key}.png")
 }
 
 fn apply_activity_payload(
@@ -2255,8 +2446,20 @@ fn apply_activity_payload(
         .map(|value| truncate(value, 128))
         .unwrap_or_default();
     let platform = truncate(payload.platform.as_deref().unwrap_or("Browser"), 64);
+    let default_name = match platform.to_ascii_lowercase().trim_end_matches(".exe") {
+        "devenv" => "Visual Studio",
+        "code" => "Visual Studio Code",
+        "winword" => "Microsoft Word",
+        "excel" => "Microsoft Excel",
+        "powerpnt" => "Microsoft PowerPoint",
+        "obs64" => "OBS Studio",
+        "msedge" => "Microsoft Edge",
+        "acrord32" => "Adobe Acrobat Reader",
+        "vlc" => "VLC media player",
+        _ => &platform,
+    };
     let display_name = truncate(
-        &activity_display_name(&platform, payload.activity_name.as_deref()),
+        &activity_display_name(default_name, payload.activity_name.as_deref()),
         64,
     );
     let stable_large_image = payload
@@ -2265,6 +2468,7 @@ fn apply_activity_payload(
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| asset_key_for_platform(&platform).to_string());
+    let stable_large_image = bundled_icon_url(&stable_large_image);
     let preferred_large_image = payload
         .thumbnail_url
         .as_deref()
@@ -2293,7 +2497,7 @@ fn apply_activity_payload(
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        assets = assets.small_image(key.to_string());
+        assets = assets.small_image(discord_external_image_url(key).unwrap_or_else(|| bundled_icon_url(key)));
     } else if payload
         .thumbnail_url
         .as_deref()
@@ -2322,16 +2526,26 @@ fn apply_activity_payload(
         }
     }
 
-    if let Some(url) = payload
-        .url
-        .as_deref()
-        .filter(|value| value.starts_with("https://"))
-    {
-        let label = truncate(&format!("Open {platform}"), 32);
-        activity = activity.buttons(vec![Button::new(label, url.to_string())]);
+    if !payload.buttons.is_empty() {
+        if !presence::valid_links(&payload.buttons) {
+            return (StatusCode::BAD_REQUEST, Json(ApiMessage::error("Invalid status buttons")));
+        }
+        activity = activity.buttons(payload.buttons.iter().map(|b| Button::new(b.label.clone(), b.url.clone())).collect());
+    } else if let Some(url) = payload.url.as_deref().filter(|url| presence::valid_url(url)) {
+        activity = activity.buttons(vec![Button::new(truncate(&format!("Open {platform}"), 32), url.to_string())]);
     }
 
     let mut inner = state.inner.lock().expect("state poisoned");
+    if inner.privacy_shield {
+        return (StatusCode::FORBIDDEN, Json(ApiMessage::error("Privacy shield is on")));
+    }
+    if inner.idle || payload.expires_at.is_some_and(|at| at <= now_millis()) {
+        return (StatusCode::OK, Json(ApiMessage::success("Status hidden")));
+    }
+    if activity_id(&payload).starts_with("system:") && (!inner.settings.system_activity_enabled ||
+        !presence::can_publish(&inner.settings.app_rules, &platform, &details)) {
+        return (StatusCode::OK, Json(ApiMessage::success("Desktop activity hidden")));
+    }
     if !inner.rpc_connected {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -2355,6 +2569,7 @@ fn apply_activity_payload(
                     url: payload.url.or(payload.source_url),
                     is_active_tab: payload.is_active_tab.unwrap_or(false),
                     large_image_key: Some(stable_large_image),
+                    thumbnail_url: payload.thumbnail_url.as_deref().and_then(discord_external_image_url),
                     small_image_key: payload.small_image_key,
                     updated_at: Utc::now().to_rfc3339(),
                 });
@@ -2387,11 +2602,19 @@ fn apply_activity_payload(
 
 fn discord_external_image_url(value: &str) -> Option<String> {
     let trimmed = value.trim();
-    if trimmed.starts_with("https://") && trimmed.len() <= 300 {
-        Some(trimmed.to_string())
-    } else {
-        None
+    let url = tauri::Url::parse(trimmed).ok()?;
+    if url.scheme() != "https" || url.as_str().len() > 300 || !url.username().is_empty()
+        || url.password().is_some() || url.host_str().is_none()
+        || url.path().to_ascii_lowercase().ends_with(".svg") {
+        return None;
     }
+    Some(url.to_string())
+}
+
+fn custom_image(value: &str) -> Result<Option<String>, String> {
+    if value.trim().is_empty() { return Ok(None); }
+    discord_external_image_url(value).map(Some)
+        .ok_or_else(|| "Use a direct HTTPS image link up to 300 characters (PNG, JPEG or WebP).".into())
 }
 
 fn api_status_payload(state: &AppState) -> ApiStatus {
@@ -2411,6 +2634,8 @@ fn api_status_payload(state: &AppState) -> ApiStatus {
         selected_activity_id: inner.selected_activity_id.clone(),
         extension_connected: extension_seen_recent(inner.last_extension_seen.as_deref()),
         last_extension_seen: inner.last_extension_seen.clone(),
+        privacy_shield: inner.privacy_shield,
+        extension_version: inner.extension_version.clone(),
         system_activity: visible_system_activity(&inner),
         system_apps: visible_system_apps(&inner),
         uptime_seconds: inner.started_at.elapsed().as_secs(),
@@ -2453,6 +2678,8 @@ fn companion_status(state: &AppState) -> CompanionStatus {
             .and_then(|activity| activity.id.clone()),
         extension_connected: extension_seen_recent(inner.last_extension_seen.as_deref()),
         last_extension_seen: inner.last_extension_seen.clone(),
+        privacy_shield: inner.privacy_shield,
+        extension_version: inner.extension_version.clone(),
         system_activity: visible_system_activity(&inner),
         system_apps: visible_system_apps(&inner),
         update: UpdateStatus {
@@ -2516,7 +2743,9 @@ fn system_activity_entry(system: &SystemActivity) -> ActivityEntry {
         url: None,
         large_image_key: Some(system.icon_key.clone()),
         large_image_text: Some(format!("Using {}", system.app_name)),
-        thumbnail_url: None,
+        thumbnail_url: system.artwork.clone(),
+        buttons: vec![],
+        expires_at: None,
         small_image_key: None,
         small_image_text: None,
         is_playing: None,
@@ -2555,6 +2784,9 @@ fn register_global_shortcuts<R: Runtime>(
         validate_shortcut(&settings.selector_shortcut, DEFAULT_SELECTOR_SHORTCUT)?;
     let settings_shortcut =
         validate_shortcut(&settings.settings_shortcut, DEFAULT_SETTINGS_SHORTCUT)?;
+    if [&selector_shortcut, &settings_shortcut].iter().any(|key| key.eq_ignore_ascii_case("CommandOrControl+Alt+Shift+P")) {
+        return Err("That shortcut is reserved for the privacy shield.".into());
+    }
     if selector_shortcut.eq_ignore_ascii_case(&settings_shortcut) {
         return Err("Status selector and settings shortcuts must be different.".to_string());
     }
@@ -2583,6 +2815,20 @@ fn register_global_shortcuts<R: Runtime>(
                 "Could not register settings shortcut `{settings_shortcut}`. Another app may already use it. ({error})"
             )
         })?;
+    if let Err(error) = app.global_shortcut().on_shortcut("CommandOrControl+Alt+Shift+P", |app, _, event| {
+        if event.state == ShortcutState::Pressed {
+            let state = app.state::<AppState>();
+            if let Err(error) = switch_shield(&state) { set_log(&state, error); }
+            emit_status(app, &state);
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    }) {
+        set_log(&app.state::<AppState>(), format!("Privacy shortcut unavailable: {error}"));
+    }
     Ok(())
 }
 
@@ -2641,6 +2887,8 @@ fn normalize_settings(settings: Settings) -> Settings {
         } else {
             DEFAULT_PORT
         },
+        idle_minutes: settings.idle_minutes.min(1440),
+        app_rules: settings.app_rules,
         system_activity_enabled: settings.system_activity_enabled,
         system_activity_allowed_apps: settings
             .system_activity_allowed_apps
@@ -2741,6 +2989,8 @@ fn read_settings() -> Settings {
             launch_at_login: false,
             hide_popover_on_blur: true,
             port: DEFAULT_PORT,
+            idle_minutes: 0,
+            app_rules: vec![],
             system_activity_enabled: false,
             system_activity_allowed_apps: Vec::new(),
             selector_shortcut: default_selector_shortcut(),

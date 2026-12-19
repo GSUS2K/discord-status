@@ -65,6 +65,68 @@ Every release includes `SHA256SUMS.txt` for verification.
 
 Site toggles, blocked domains, hidden titles, incognito handling, meeting pauses, playback rules, and keyboard shortcuts are available in settings.
 
+### Choosing artwork and websites
+
+Open **Automatic detection** in the extension to search the supported sites, turn individual detectors on or off, or use site logos when page artwork fails. **Detected Tabs** lets you pin a live activity. Choose **Auto pick** to release it.
+
+For any regular HTTP or HTTPS tab, choose **Manual**, pick an open website, review the title and message, then select **Set status**. This copies a snapshot without attaching the page URL. Incognito and blocked sites are excluded. Manual sharing in the extension requires normal privacy mode.
+
+Both **Manual** and the companion selector's **Custom** tab accept an optional thumbnail and a smaller badge. Use public direct HTTPS image links up to 300 characters. Avoid private links and expiring tokens. Discord must be able to retrieve the image without signing in. The Visual Studio icon is provided by [Icons8](https://icons8.com/icons/set/visual-studio).
+
+### Upload an image
+
+In **Manual** or **Custom**, choose **Upload artwork**, then select a thumbnail or badge. The extension opens a separate tab to keep the editor open during file selection. Choose a PNG, JPEG or WebP up to 8 MB. The preview stays on your device until you click **Upload image**.
+
+New artwork uses [BasePic’s free API](https://basepic.com/developers) with no scheduled deletion, login, API key or configuration. Open the companion before uploading from Chrome. Choose **Upload image**, preview the file and confirm to publish it. Anyone with the link can view it. Keep the original because hosting and availability depend on BasePic. Open **Manage uploaded images** in the original app and profile to reuse or delete a picture. Deletion keys stay local and are excluded from backups.
+
+Older PixelVault links still expire after 30 days. Re-upload the original and update each preset or rule that uses it.
+
+### Setup and updates in 1.0.53
+
+1. Start Discord desktop, sign in and launch Discord Status Companion. Enable **Launch at login** if desired.
+2. For browser activity, enable the Chrome extension and refresh existing tabs. Play media or open a supported page. Check **Guide** for the live connection state.
+3. Pick an activity, use automatic detection or preview a custom status. Review **Privacy & icons** before sharing sensitive titles.
+4. Click the version indicator to compare both components. **Check now** queries GitHub. Open the companion release to install an update, or use the Chrome Store for the extension. Store approval can take longer. Refresh tabs after updating.
+5. Open **What’s new** for highlights. The blue dot clears after reading. If a release check fails, the last successful result stays visible with its timestamp.
+
+### Presets, buttons and schedules
+
+Open **Manual** in the extension or **Custom** in the companion. The preview updates while you type. **Save preset** saves the title, details, artwork, buttons and duration locally. Saving the same title replaces that preset. Choose a preset to edit it, or click its **Use** button to publish immediately.
+
+Under **Buttons and timing**, add up to two labels and public HTTPS destinations. Set a duration in minutes for automatic expiration. **Set status** starts immediately. **Schedule status** queues one start in local time per app and replaces its previous pending start. Use **Cancel schedule** to remove it.
+
+The browser must run for extension schedules. Discord and the companion must be connected for publication. A late start may run after reopening unless the end time has passed. The extension skips scheduled starts when disabled or in private or platform-only mode. On expiry, automatic detection may show the next eligible activity.
+
+### Privacy and settings
+
+- In extension options or **Desktop apps** in companion settings, use **Artwork and privacy rules** to choose a website or exact process name, set a custom icon and choose details, name only or never share. Save the rule separately. Approve desktop apps separately for automatic detection.
+- In companion settings, **Clear presence when idle** hides activity until you return. It is off by default. Windows and macOS use native idle time. Linux requires X11 and xprintidle.
+- Use **Settings and presets** in each app for JSON export and import. Backups contain preset content and links. Treat them as private. Review the JSON before confirming replacement. Startup preference, pending schedules, upload deletion tokens, live activity and logs are excluded.
+
+### Quick actions and shortcuts
+
+Tap **Alt** and release it to see the letter keys, or click **Alt · Quick actions**. Press **F** to browse favorites, **T** for themes, accent, spacing and text size, or **C** to clear once. **Esc** closes the menu. In the activity selector use arrows and Enter to choose a source. Shortcuts do not intercept editing in text fields.
+
+| Action | Default |
+| --- | --- |
+| Companion selector | Ctrl + Shift + Y |
+| Companion settings | Ctrl + Alt + Shift + S |
+| Privacy shield across all companion sources | Ctrl + Alt + Shift + P |
+| Open Chrome popup | Alt + Shift + D |
+| Pause or resume browser activity | Alt + Shift + P |
+| Clear current activity once | Alt + Shift + C |
+| Publish next saved extension preset | Alt + Shift + N |
+
+On macOS use Command instead of Ctrl and Option for Alt. Record selector and settings keys in companion settings. Check Chrome assignments at chrome://extensions/shortcuts. Conflicting combinations may remain unassigned. One-time clearing allows the next automatic update. The shield stays on across launches until you turn it off in the companion. It only controls this integration, not Discord’s built-in game detection or other apps.
+
+Star a source or preset under **Favorites**. Recent picks in this menu are shown first after favorites. In the source rules editor, choose a website or desktop app and enter an automatic profile such as Studying. Save the rule. The profile replaces detected details while the source is shared. Name-only and blocked rules take priority.
+
+The 40 configured sites use page-specific or shared detectors. Artwork depends on public metadata and Discord’s ability to fetch it. If no usable image is provided, the companion sends a public repository icon. Unknown desktop apps use a generic icon. Set a custom icon in the source rule to override it. Desktop detection must be enabled in settings and depends on operating system window access.
+
+### Windows startup
+
+Windows installers register **Discord Status Companion** for the current user, disabled on a new installation. Enable it in **Task Manager → Startup apps** or **Settings → Launch at login**. The companion reads the Windows setting when its settings window regains focus. Silent installations under a system account register for the interactive user when they first run the app.
+
 ## How It Works
 
 ```text

@@ -6,9 +6,15 @@
   overflow-y: auto;
 }
 
-.tab-card .activity-artwork {
-  display: none !important;
-}
+.tab-main.has-artwork .site-icon { display: none; }
+.tab-main.has-artwork .activity-artwork { order: -1; flex: none; width: 40px; height: 36px; }
+.manual-fields, .manual-fields > *, .manual-row input { min-width: 0; }
+.manual-fields small, .sites-section { font-size: 11px; line-height: 1.5; color: var(--muted); }
+.sites-section summary { color: var(--text); font-weight: 700; cursor: pointer; }
+.sites-section .section-head { margin: 12px 0 6px; }
+.sites-section .logo-choice { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.site-grid .site-chip { min-width: 0; }
+
 
 .footer-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -18,9 +24,13 @@
   min-height: 41px;
 }
 .manual-row {
-  grid-template-columns:1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.manual-row input:first-child {
+.manual-row input[type="text"] {
   grid-column:1 / -1;
 }
+
+body.artwork-editor { width: min(100%, 520px); max-height: none; margin-inline: auto; }
+.artwork-editor .shell { max-height: none; }
+.artwork-editor .mode-selector, .artwork-editor .activity-section, .artwork-editor .sites-section { display: none; }

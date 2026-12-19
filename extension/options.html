@@ -317,27 +317,32 @@
   <link rel="stylesheet" href="options-redesign.css">
   <link rel="stylesheet" href="options-polish.css">
   <link rel="stylesheet" href="options-fixes.css">
+  <link rel="stylesheet" href="artwork.css">
+  <link rel="stylesheet" href="release.css">
+  <link rel="stylesheet" href="quick.css">
 </head>
 <body>
   <main class="container">
     <header>
       <h1>Discord Status Settings</h1>
-      <p class="lede">Tune the local backend, polling cadence, monitored sites, and extension logging.</p>
+      <p class="lede">Choose what Discord shows, manage your artwork and check your connection.</p>
     </header>
+    <div id="releaseHub"></div>
+    <nav class="options-nav" aria-label="Settings groups"></nav>
 
-    <section class="panel">
-      <div class="section-title">Backend</div>
+    <section data-group="connection" class="panel">
+      <div class="section-title">Companion connection</div>
       <div class="setting-group">
-        <label for="serverUrl">Backend Server URL</label>
+        <label for="serverUrl">Companion address</label>
         <input type="text" id="serverUrl" placeholder="http://localhost:17654">
         <div class="hint">Discord Rich Presence must run on the same computer as the Discord desktop app. For most setups, keep this as http://localhost:17654.</div>
       </div>
       <div class="note">
-        Discord application/client ID is configured in <strong>backend/.env</strong>, not here. If you change DISCORD_CLIENT_ID, restart the backend.
+        Leave the default address unless you changed the port in the companion. Use Test Connection to verify it.
       </div>
     </section>
 
-    <section class="panel">
+    <section data-group="detection" class="panel">
       <div class="section-title">Detection</div>
       <div class="grid">
         <div class="setting-group">
@@ -360,13 +365,19 @@
         <div class="hint">Clean mode keeps playback time out of the status text so Discord's own progress bar stays readable. Detailed mode restores the older, more verbose timer text.</div>
       </div>
       <div class="setting-group">
-        <label>Enabled Sites</label>
+        <label for="siteSearch">Enabled sites</label>
+        <input id="siteSearch" type="search" placeholder="Find a site by name" autocomplete="off">
+        <div class="site-tools">
+          <output id="siteCount" aria-live="polite"></output>
+          <button type="button" id="enableShown">Enable shown</button>
+          <button type="button" id="disableShown">Disable shown</button>
+        </div>
         <div id="enabledSitesList" class="site-grid"></div>
-        <div class="hint">Choose which built-in detectors can run. New sites require code support, not just a setting.</div>
+        <div class="hint">Choose at least one detector, then save your settings. Filtering leaves other sites unchanged.</div>
       </div>
     </section>
 
-    <section class="panel">
+    <section data-group="privacy" class="panel">
       <div class="section-title">Privacy & Rules</div>
       <div class="grid">
         <div class="setting-group">
@@ -407,7 +418,7 @@
       </label>
     </section>
 
-    <section class="panel community-panel">
+    <section data-group="help" class="panel community-panel">
       <div class="section-title">Companion & Community</div>
       <div class="community-copy">
         <div><strong>Desktop app controls live in the companion</strong><span>Open Discord Status Companion Settings, then choose Desktop apps to enable or disable desktop activity and approve individual programs.</span></div>
@@ -419,11 +430,11 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section data-group="connection" class="panel">
       <div class="section-title">Diagnostics</div>
       <div class="status-grid">
         <div class="status-card">
-          <div class="status-label">Backend</div>
+          <div class="status-label">Companion connection</div>
           <div id="backendStatusValue" class="status-value">Not tested</div>
         </div>
         <div class="status-card">
@@ -448,6 +459,33 @@
         </div>
       </div>
 
+    </section>
+    <section class="panel preferences" data-group="privacy" id="rulesPanel">
+        <strong>Artwork and privacy rules</strong>
+        <p>Choose what to show for this source. A block takes priority over automatic detection.</p>
+        <div><select id="ruleName" aria-label="Website"></select>
+        <select id="rulePrivacy" aria-label="Privacy"><option value="normal">Show details</option><option value="name">Name only</option><option value="block">Never share</option></select></div>
+        <label for="ruleProfile">Automatic profile</label>
+        <input id="ruleProfile" list="profileIdeas" placeholder="Use detected title or choose a profile" maxlength="100">
+        <datalist id="profileIdeas"><option value="Gaming"><option value="Deep work"><option value="Studying"><option value="Streaming"></datalist>
+        <p>Choose a profile or type your own status. It replaces the title whenever this source is shared with Show details. Privacy restrictions always win.</p>
+        <div><input id="ruleIcon" type="url" maxlength="300" placeholder="Optional HTTPS icon URL" aria-label="Custom icon">
+        <button type="button" id="uploadArtwork">Upload icon</button></div>
+        <div><button type="button" id="saveRule">Save rule</button><button type="button" id="removeRule">Remove rule</button></div>
+        <div id="ruleList"></div>
+        <output role="status"></output>
+      </section>
+    <section data-group="backup" id="transfer" class="panel preferences">
+          <strong>Settings and presets</strong>
+          <p>Export a local backup or review one before restoring it. Only import files you trust. Restoring replaces this app’s settings and saved presets.</p>
+          <div><button type="button" id="exportPrefs">Export JSON</button>
+          <button type="button" id="importPrefs">Import JSON</button>
+          <input type="file" accept="application/json,.json" id="backupFile" hidden></div>
+          <textarea hidden id="backupText" aria-label="Backup JSON" rows="4"></textarea>
+          <button type="button" id="restorePrefs" hidden>Replace settings and presets</button>
+          <output role="status"></output>
+        </section>
+    <div class="save-bar">
       <div id="statusMessage" class="status-message"></div>
 
       <div class="actions">
@@ -455,9 +493,13 @@
         <button id="resetBtn">Reset Defaults</button>
         <button id="saveBtn">Save Settings</button>
       </div>
-    </section>
+    </div>
   </main>
 
   <script src="options.js"></script>
+  <script src="preferences.js"></script>
+  <script src="artwork.js"></script>
+  <script src="release.js"></script>
+  <script src="quick.js"></script>
 </body>
 </html>

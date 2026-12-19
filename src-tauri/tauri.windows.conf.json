@@ -1,0 +1,12 @@
+{
+  "mainBinaryName": "Discord Status Companion",
+  "bundle": {
+    "windows": {
+      "nsis": { "installerHooks": "startup.nsh" },
+      "wix": {
+        "fragmentPaths": ["startup.wxs"],
+        "componentRefs": ["CompanionStartup"]
+      }
+    }
+  }
+}

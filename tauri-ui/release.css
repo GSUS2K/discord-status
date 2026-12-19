@@ -1,0 +1,56 @@
+#releaseHub, .options-nav {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px; border:1px solid #33415c;
+  background:#101c30; border-radius:13px; padding:4px; margin:0 0 12px;
+}
+#releaseHub button, dialog.release-panel button, .options-nav button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; width:auto; min-width:0;
+  min-height:30px; height:auto; padding:6px 9px; border:0; border-radius:9px;
+  font:700 12px/1.35 Manrope,sans-serif; color:#c4d5ef; background:transparent;
+  cursor:pointer; box-shadow:none; text-transform:none; letter-spacing:normal;
+}
+#releaseHub button:first-child { margin-right:auto; color:#83efd0; background:#153335 }
+#releaseHub i,.fresh::after { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+#releaseHub[data-warn=true] button:first-child { background:#392c20; color:#ffd397 }
+#releaseHub .fresh::after { background:#87adff }
+dialog.release-panel {
+  position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(480px,95vw);
+  max-width:95vw; max-height:93vh; overflow:auto; padding:18px;
+  background:radial-gradient(ellipse at 95% 0,#23395c,transparent 55%),#101b2d;
+  color:#f3f7ff; border:1px solid #425373; border-radius:20px; text-align:left;
+  font:14px/1.5 Manrope,sans-serif; box-shadow:0 20px 60px #0006;
+}
+.release-panel::backdrop { background:#030914cf }
+.release-panel [hidden],.container>.panel[hidden] { display:none!important }
+dialog.release-panel :is(header,nav,footer,.versions) {
+  display:flex; position:static; margin:0; padding:0; gap:5px; align-items:center;
+  width:auto; height:auto; background:none; border:none; justify-content:space-between;
+}
+dialog.release-panel nav { background:#091424; padding:4px; margin:10px 0 18px; border-radius:12px }
+dialog.release-panel nav button,.options-nav button { flex:1 }
+dialog.release-panel [data-close] { font-size:20px }
+dialog.release-panel article { margin-bottom:16px }
+dialog.release-panel h2 { font:700 23px/1.2 Outfit,sans-serif; margin:5px 0 15px; color:#f4f8ff }
+dialog.release-panel section { display:flex; gap:12px; margin:14px 0; align-items:flex-start }
+.release-panel section b { flex:none; display:grid; place-items:center; width:32px; height:32px; background:#203b64; color:#aad0ff; border-radius:10px }
+dialog.release-panel p { font:400 13px/1.55 Manrope,sans-serif; margin:4px 0 9px; color:#bdcbe2; overflow-wrap:anywhere }
+.release-panel small { font-weight:700; color:#83efd0 }
+.release-panel details { padding:10px 0; border-top:1px solid #34445d }
+.release-panel summary { cursor:pointer; font-weight:700 }
+.release-panel .versions div { flex:1; padding:12px; border-radius:12px; background:#0b1424; color:#b0c2dd; font-size:12px }
+.release-panel .versions strong { display:block; font-size:19px; color:white }
+.release-panel #notes p { white-space:pre-line }
+dialog.release-panel footer button { flex:1; background:#233959 }
+dialog.release-panel button:is([aria-pressed=true],[data-check]), .options-nav button[aria-pressed=true] { color:white; background:#315fbf }
+#releaseHub button:hover,dialog.release-panel button:hover,.options-nav button:hover { color:white; background:#32496e }
+:is(#releaseHub,.release-panel,.options-nav) button:focus-visible { outline:2px solid #91c7ff }
+.options-nav { padding:6px; gap:6px }
+.options-nav button { font-size:14px; min-height:38px; flex:auto }
+.container>.save-bar { position:sticky; bottom:8px; padding:12px; border:1px solid #374b6a; border-radius:16px; background:#101e33; z-index:3; box-shadow:0 6px 25px #0006 }
+.save-bar .actions { margin:0; flex-wrap:wrap }
+.save-bar .status-message:empty { display:none }
+.artwork-picker .uploads button img { width:30px; height:30px; vertical-align:middle; margin-right:7px }
+@media(max-width:460px) {
+  #releaseHub { margin-bottom:4px }
+  #releaseHub button,dialog.release-panel nav button { padding:6px; font-size:11px }
+  dialog.release-panel { padding:14px }
+}

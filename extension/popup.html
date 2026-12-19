@@ -693,6 +693,9 @@
   <link rel="stylesheet" href="popup-redesign.css">
   <link rel="stylesheet" href="popup-polish.css">
   <link rel="stylesheet" href="popup-fixes.css">
+  <link rel="stylesheet" href="artwork.css">
+  <link rel="stylesheet" href="release.css">
+  <link rel="stylesheet" href="quick.css">
 </head>
 <body>
   <main class="shell">
@@ -706,6 +709,7 @@
       </div>
       <button id="settingsBtn" class="icon-btn" title="Open settings" aria-label="Open settings">Settings</button>
     </header>
+    <div id="releaseHub"></div>
 
     <section class="section status-section">
       <div class="top-row">
@@ -741,22 +745,32 @@
         <button class="pick-btn" data-auto-pick-mode="active">Active Tab Only</button>
       </div>
       <div id="manualSection" class="manual-fields" style="display: none;">
+        <select id="tabDraft" class="search-field" aria-label="Use an open tab as a status draft">
+          <option value="">Start from an open website…</option>
+        </select>
         <div class="manual-row">
-          <input type="text" id="manualTitleInput" maxlength="128" placeholder="Title">
+          <input type="text" id="manualTitleInput" maxlength="64" placeholder="Title">
           <input type="text" id="manualMessageInput" maxlength="128" placeholder="Message">
           <input type="text" id="manualSubmessageInput" maxlength="128" placeholder="Submessage (optional)">
+          <input type="url" id="manualImage" maxlength="300" placeholder="Thumbnail · HTTPS URL" aria-label="Thumbnail URL">
+          <input type="url" id="manualIcon" maxlength="300" placeholder="Badge · HTTPS URL" aria-label="Badge icon URL">
         </div>
-        <button id="setActivityBtn" class="action-btn primary">Set</button>
+        <small>Review before sharing. Use public image links. Tab drafts stay fixed until you change them.</small>
+        <button type="button" id="uploadArtwork" class="action-btn">Upload artwork</button>
+        <button id="setActivityBtn" class="action-btn primary">Set status</button>
       </div>
     </section>
 
-    <section class="section advanced-section sites-section">
+    <details class="section sites-section">
+      <summary>Automatic detection · choose sites</summary>
       <div class="section-head">
         <div class="section-title">Sites</div>
         <button id="allSitesBtn" class="mini-btn">Enable all</button>
       </div>
+      <input id="siteSearch" class="search-field" type="search" placeholder="Find a site">
       <div id="siteList" class="site-grid"></div>
-    </section>
+      <label class="logo-choice"><input id="logosOnly" type="checkbox"> Use site logos instead of page thumbnails</label>
+    </details>
 
     <section class="section activity-section">
       <div class="section-head">
@@ -817,5 +831,9 @@
 
   <div id="toastRoot" class="toast-root"></div>
   <script src="popup.js"></script>
+  <script src="studio.js"></script>
+  <script src="artwork.js"></script>
+  <script src="release.js"></script>
+  <script src="quick.js"></script>
 </body>
 </html>

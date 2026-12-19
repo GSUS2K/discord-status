@@ -23,7 +23,8 @@ function detectGoogleMeetActivity() {
     state += ` • ${participantCount} participant${participantCount !== 1 ? 's' : ''}`;
   }
   
-  state += ` • ${videoOn ? '[Camera ON]' : '[Camera OFF]'} ${audioOn ? '[Mic ON]' : '[Mic OFF]'}`;
+  if (videoLabel) state += videoOn ? ' • [Camera ON]' : ' • [Camera OFF]';
+  if (audioLabel) state += audioOn ? ' • [Mic ON]' : ' • [Mic OFF]';
   
   return {
     platform: 'Google Meet',
