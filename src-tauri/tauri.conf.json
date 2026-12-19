@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Discord Status Companion",
-  "version": "1.0.54",
+  "version": "1.0.55",
   "identifier": "com.gsus.activitystatus",
   "build": {
     "frontendDist": "../tauri-ui"
@@ -70,7 +70,16 @@
       "minimumSystemVersion": "10.15",
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEyNjI5NjQ2NkE5QjY4OEMKUldTTWFKdHFScFppRXQ4ODdZM09SWk5naHBpL2MxSytBV0NXRDZMQTVHRHhyUUpMQ2pVSXc4ZXMK",
+      "endpoints": [
+        "https://github.com/GSUS2K/discord-status/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
-
-

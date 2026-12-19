@@ -117,12 +117,12 @@ New artwork uses [BasePic’s free API](https://basepic.com/developers) with no 
 
 Older PixelVault links still expire after 30 days. Re-upload the original and update each preset or rule that uses it.
 
-### Setup and updates in 1.0.54
+### Setup and updates in 1.0.55
 
 1. Start Discord desktop, sign in and launch Discord Status Companion. Enable **Launch at login** if desired.
 2. For browser activity, enable the Chrome extension and refresh existing tabs. Play media or open a supported page. Check **Guide** for the live connection state.
 3. Pick an activity, use automatic detection or preview a custom status. Review **Privacy & icons** before sharing sensitive titles.
-4. Click the version indicator to compare both components. **Check now** queries GitHub. Open the companion release to install an update, or use the Chrome Store for the extension. Store approval can take longer. Refresh tabs after updating.
+4. Click the version indicator to compare both components. **Check now** queries GitHub. Install 1.0.55 manually once if you have an older companion. For future releases choose **Update now** or **Remind me later** (24 hours). **Settings → Updates** can install verified updates and restart automatically. This is off by default. OS permission prompts may still appear. Chrome handles Web Store updates separately. Store approval can take longer. Refresh tabs after updating.
 5. Open **What’s new** for highlights. The blue dot clears after reading. If a release check fails, the last successful result stays visible with its timestamp.
 
 ### Presets, buttons and schedules

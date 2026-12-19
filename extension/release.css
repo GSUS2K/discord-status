@@ -54,3 +54,12 @@ dialog.release-panel button:is([aria-pressed=true],[data-check]), .options-nav b
   #releaseHub button,dialog.release-panel nav button { padding:6px; font-size:11px }
   dialog.release-panel { padding:14px }
 }
+
+#installCard { margin:12px 0; padding:14px; background:#122944; border-radius:12px; color:#edf6ff }
+#installCard label, #updates-view label:has([data-auto-install]) { display:flex; align-items:center; gap:9px; font:600 13px/1.5 Manrope,sans-serif; cursor:pointer }
+#installCard input, #updates-view input[data-auto-install] { appearance:auto; display:block; position:static; opacity:1; width:17px; height:17px; flex:none; accent-color:#66ddbd }
+#installCard #applyUpdate { background:#68e1be; color:#0a2033 }
+#installCard button:disabled { opacity:.55; cursor:wait }
+#installCard #offer { margin-bottom:12px }
+#installCard #downloadBar { width:100%; accent-color:#68e1be }
+#installCard #updateMessage:empty { display:none }

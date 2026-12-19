@@ -34,6 +34,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 #[cfg(windows)]
 mod startup;
+mod updater;
 mod artwork;
 mod presence;
 use presence::{AppRule, Link, Schedule};
@@ -352,6 +353,7 @@ async fn main() {
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state.clone())
         .invoke_handler(tauri::generate_handler![
             get_status,
@@ -377,6 +379,7 @@ async fn main() {
             artwork::remove_artwork,
             open_discord_server,
             copy_text,
+            updater::apply_update,
             check_for_updates,
             install_update,
             show_settings,

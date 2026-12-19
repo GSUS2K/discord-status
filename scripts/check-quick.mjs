@@ -11,7 +11,7 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
   const native = page.startsWith('tauri');
   const { window: w } = new JSDOM(read(page+'.html'), { url:'https://local.test/', runScripts:'outside-only' });
   const q = s => w.document.querySelector(s);
-  const state = { backend:'online', discord:'connected', companionVersion:'1.0.54', extensionVersion:'1.0.54',
+  const state = { backend:'online', discord:'connected', companionVersion:'1.0.55', extensionVersion:'1.0.55',
     extensionConnected:true, backendStatus:'connected', discordRpcStatus:'connected', activities:[], enabled:true };
   const actions = [];
   w.HTMLDialogElement.prototype.showModal = function(){ this.open = true; };
@@ -30,6 +30,10 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
     storage:{local:{get:async (keys,cb)=>{ if(cb) cb({}); return state; },set:async data=>Object.assign(state,data)},onChanged:{addListener(){}}}
   };
   if (page.endsWith('options')) w.eval(read('extension/options.js'));
+  if (native && q('#releaseHub')) {
+    assert(q('script[src="updater.js"]'));
+    w.eval(read('tauri-ui/updater.js'));
+  }
   if (q('#releaseHub')) w.eval(read('extension/release.js'));
   assert(q('script[src="quick.js"]') && q('link[href="quick.css"]'));
   w.eval(read('extension/quick.js'));
@@ -77,6 +81,34 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
     q('#disableShown').click();
     assert.equal(w.document.querySelectorAll('#enabledSitesList input:checked').length,38);
     assert(q('#enabledSitesList input[value=spotify]').checked);
+  }
+  if (native && q('#releaseHub')) {
+    assert(q('#offer').hidden);
+    assert(!q('[data-auto-install]').checked);
+    w.document.hasFocus = () => true;
+    w.fetch = async () => ({ok:true,json:async()=>({tag_name:'v1.0.56',body:'New build'})});
+    await w.releaseHub.check(true);
+    assert(!q('#offer').hidden);
+    assert(!actions.includes('apply_update'));
+    w.releaseHub.open('updates');
+    q('#later').click();
+    assert(!q('.release-panel').open);
+    q('[data-auto-install]').click();
+    await w.releaseHub.check(true);
+    assert(!actions.includes('apply_update'));
+    w.localStorage.removeItem('companion.remindAfter');
+    await w.releaseHub.check(true);
+    await tick();
+    assert.equal(actions.includes('apply_update'),page.endsWith('index'));
+    w.__TAURI__.core.invoke = async (action,args) => {
+      assert.equal(action,'apply_update');
+      assert.equal(args.version,'1.0.56');
+      throw Error('Signature rejected');
+    };
+    q('#applyUpdate').click();
+    await tick();
+    assert.match(q('#updateMessage').textContent,/Signature rejected/);
+    assert(!q('#applyUpdate').disabled);
   }
   w.close();
   console.log(page + ' quick actions and setup passed');

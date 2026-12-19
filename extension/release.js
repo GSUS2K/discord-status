@@ -36,18 +36,19 @@
     '<section><b>03</b><div><strong>Choose what to share</strong><p>Use automatic detection, pin an activity or create a custom status. Review the preview. Hide sensitive titles with Name only or block a source in Settings.</p></div></section>' +
     '<details><summary>Nothing showing on Discord?</summary><p>Allow activity sharing in Discord’s Activity Privacy settings. Check that the companion is running and both ports match. Refresh the tab after installing or updating the extension. Reconnect Discord from the companion if needed.</p></details>' +
     '<details><summary>How do I replace a photo?</summary><p>Choose Upload image, select a file and preview it locally. Confirm the public upload, then save your status or rule. Reuse or delete pictures under Manage uploaded images on the original device and app.</p></details></article>' +
-    '<article id="newsBody"><small>VERSION 1.0.54</small><h2>Playback and artwork</h2><section><b>01</b><div><strong>Follow the player</strong><p>Switch titles, pause, resume or seek. Refresh existing tabs after updating so the new detectors can run.</p></div></section>' +
+    '<article id="newsBody"><small>VERSION 1.0.55</small><h2>Signed companion updates</h2><section><b>01</b><div><strong>Update in the app</strong><p>Starting with 1.0.55, choose Update now or Remind me later for new companion releases. Enable automatic installation in Settings under Updates.</p></div></section>' +
     '<section><b>▧</b><div><strong>More consistent artwork</strong><p>When a cover is unavailable, supported sites can show their service icon. You can also set your own image.</p></div></section>' +
     '<section><b>◷</b><div><strong>Reconnect faster</strong><p>Find Reconnect at the top of the popup. Tap Alt for keyboard hints.</p></div></section>' +
     '<section><b>✦</b><div><strong>Control every source</strong><p>Choose icons and privacy rules per source. Back up your settings and presets as JSON.</p></div></section>' +
     '<section><b>↗</b><div><strong>Windows startup</strong><p>Find Discord Status Companion under Startup apps. Launch at login starts disabled on new installations.</p></div></section></article>' +
     '<article id="updatesBody"><h2></h2><div class="versions"><div>Companion<strong></strong></div><div>Extension<strong></strong></div></div>' +
     '<p id="pairHint"></p><p id="latestInfo" role="status"></p><button data-check>Check now</button>' +
-    '<p>Checks GitHub when you open the app, at most once every six hours. Chrome Web Store updates can arrive later.</p>' +
+    '<p>The companion checks GitHub every six hours while running. Chrome Web Store updates can arrive later.</p>' +
     '<details id="notes"><summary>Latest release notes</summary><p></p></details></article>' +
     '<footer><button data-open="app">Companion releases ↗</button><button data-open="ext">Chrome Store ↗</button></footer>';
   document.body.append(dialog);
   const get = s => dialog.querySelector(s);
+  const updateUI = native && window.createCompanionUpdater({dialog, get, native, compare, open, check});
   function render() {
     const { app, ext, expected, online, discord, browser } = status;
     const own = native ? app : installed;
@@ -78,6 +79,7 @@
       (release.version ? 'Latest published version ' + release.version + ' · Checked ' + new Date(release.time).toLocaleString() : '');
     get('#notes').hidden = !release.notes;
     get('#notes p').textContent = release.notes || '';
+    if (updateUI) updateUI(app, release, !failed && !checking && Date.now() - release.time < 21600000);
     const line = document.getElementById('updateStatus');
     if (line) line.textContent = message + ' · ' + get('#latestInfo').textContent;
   }
@@ -177,6 +179,6 @@
       dialog.addEventListener('close', () => chrome.storage.local.set({ quickStartSeen: true }), { once: true });
     });
   }
-  window.addEventListener('focus', () => check());
+  window.addEventListener('focus', () => { check(); render(); });
   check();
 })();

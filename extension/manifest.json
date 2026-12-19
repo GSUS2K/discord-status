@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Discord Status",
   "short_name": "Discord Status",
-  "version": "1.0.54",
+  "version": "1.0.55",
   "description": "Show supported tabs and media on your Discord profile with Rich Presence. Requires Discord Status Companion and Discord desktop.",
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+D" } },

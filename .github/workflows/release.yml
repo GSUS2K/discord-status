@@ -66,12 +66,14 @@ jobs:
             rust_target: ''
             artifact_glob: |
               src-tauri/target/release/bundle/dmg/*.dmg
+              src-tauri/target/*.app.tar.gz
           - os: macos-latest
             command: npm run dist:companion:tauri -- --target x86_64-apple-darwin
             artifact: discord-status-companion-macos-intel
             rust_target: x86_64-apple-darwin
             artifact_glob: |
               src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/*.app.tar.gz
           - os: windows-latest
             command: npm run dist:companion:tauri
             artifact: discord-status-companion-windows
@@ -121,6 +123,15 @@ jobs:
 
       - name: Build companion
         run: ${{ matrix.command }}
+
+      - name: Archive macOS app for the updater
+        if: runner.os == 'macOS'
+        run: |
+          app="$(find src-tauri/target -type d -path '*/release/bundle/macos/*.app' -print -quit)"
+          test -n "$app"
+          arch=Apple-Silicon
+          if [ -n "${{ matrix.rust_target }}" ]; then arch=Intel-x64; fi
+          COPYFILE_DISABLE=1 tar -czf "src-tauri/target/Discord-Status-Companion-macOS-$arch.app.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
 
       - name: Upload companion package
         uses: actions/upload-artifact@v4
@@ -178,6 +189,18 @@ jobs:
           cp "$(find release-assets/macos -type f -name '*x64.dmg' -print -quit)" release-assets/upload/Discord-Status-Companion-macOS-Intel-x64.dmg
           cp "$(find release-assets/linux -type f -name '*.AppImage' -print -quit)" release-assets/upload/Discord-Status-Companion-Linux-x86_64.AppImage
           cp "$(find release-assets/linux -type f -name '*.deb' -print -quit)" release-assets/upload/Discord-Status-Companion-Linux-Debian-Ubuntu-x86_64.deb
+
+          cp release-assets/macos/*.app.tar.gz release-assets/upload/
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Sign and verify companion updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.DISCORD_STATUS_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.DISCORD_STATUS_UPDATER_PASSWORD }}
+        run: node scripts/sign-release.mjs
 
       - name: Generate checksums
         run: |
