@@ -36,10 +36,10 @@ Every release includes `SHA256SUMS.txt` for verification.
 
 ## Product tour
 
-[Browse all 14 screenshots](https://gsus2k.github.io/discord-status/#interfaces) or select an image below to open it at full size. The first screenshot shows Netflix playback on a real Discord profile. The custom status editor shows example drafts.
+[Browse all 14 screenshots](https://gsus2k.github.io/discord-status/#interfaces) or select an image below to open it at full size. The first image pairs a real Discord profile and playback timer with a Netflix icon preview. The companion and editor use sample media to show how covers and badges appear.
 
 <p align="center">
-  <a href="docs/assets/tour/01-profile.png"><img src="docs/assets/tour/01-profile.png?v=netflix" width="940" alt="Discord showing Watching Netflix, Proxies and playback time next to Chrome’s sharing controls"></a>
+  <a href="docs/assets/tour/01-profile.png"><img src="docs/assets/tour/01-profile.png?v=art2" width="940" alt="Netflix icon preview with Proxies playback time and Chrome sharing controls"></a>
 </p>
 
 ### Chrome and privacy
@@ -57,25 +57,25 @@ Every release includes `SHA256SUMS.txt` for verification.
 ### Custom activities
 
 <p align="center">
-  <a href="docs/assets/tour/03-custom.png"><img src="docs/assets/tour/03-custom.png" width="48%" alt="Example preset with a link, duration and the public artwork uploader"></a>
-  <a href="docs/assets/tour/07-presets.png"><img src="docs/assets/tour/07-presets.png" width="48%" alt="Two example presets and an editable Studio session draft"></a>
+  <a href="docs/assets/tour/03-custom.png"><img src="docs/assets/tour/03-custom.png?v=art2" width="48%" alt="Custom activity with Starboy cover art, Spotify badge and the artwork uploader"></a>
+  <a href="docs/assets/tour/07-presets.png"><img src="docs/assets/tour/07-presets.png?v=art2" width="48%" alt="Two example presets and an editable Studio session draft"></a>
 </p>
 
 <p align="center">
-  <a href="docs/assets/tour/12-selector.png"><img src="docs/assets/tour/12-selector.png" width="48%" alt="Companion selector showing the custom activity draft preview"></a>
+  <a href="docs/assets/tour/12-selector.png"><img src="docs/assets/tour/12-selector.png?v=art2" width="48%" alt="Custom status editor with album cover, Spotify badge and Listen along link"></a>
   <a href="docs/assets/tour/04-keys.png"><img src="docs/assets/tour/04-keys.png" width="48%" alt="Alt menu shortcuts beside the Forest theme and Mint accent"></a>
 </p>
 
 ### Desktop companion
 
 <p align="center">
-  <a href="docs/assets/tour/13-companion.png"><img src="docs/assets/tour/13-companion.png" width="48%" alt="Browser sharing modes and the companion tray with no activity selected"></a>
+  <a href="docs/assets/tour/13-companion.png"><img src="docs/assets/tour/13-companion.png?v=art2" width="48%" alt="Chrome sharing modes and the companion showing Stranger Things with Netflix artwork"></a>
   <a href="docs/assets/tour/11-desktop.png"><img src="docs/assets/tour/11-desktop.png" width="48%" alt="Desktop app detection, privacy rules and icon settings"></a>
 </p>
 
 <p align="center">
   <a href="docs/assets/tour/06-settings.png"><img src="docs/assets/tour/06-settings.png" width="48%" alt="Companion setup checklist and launch preferences"></a>
-  <a href="docs/assets/tour/09-setup.png"><img src="docs/assets/tour/09-setup.png" width="48%" alt="Discord connection indicator and the interactive setup guide"></a>
+  <a href="docs/assets/tour/09-setup.png"><img src="docs/assets/tour/09-setup.png?v=art2" width="48%" alt="Discord connection indicator and the interactive setup guide"></a>
 </p>
 
 ### Updates and release notes
