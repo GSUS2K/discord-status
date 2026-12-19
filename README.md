@@ -36,10 +36,10 @@ Every release includes `SHA256SUMS.txt` for verification.
 
 ## Product tour
 
-[Browse all 14 screenshots](https://gsus2k.github.io/discord-status/#interfaces) or select an image below to open it at full size. These views use the v1.0.53 interface with example drafts. The Discord profile is shown separately from the extension controls.
+[Browse all 14 screenshots](https://gsus2k.github.io/discord-status/#interfaces) or select an image below to open it at full size. The first screenshot shows Netflix playback on a real Discord profile. The custom status editor shows example drafts.
 
 <p align="center">
-  <a href="docs/assets/tour/01-profile.png"><img src="docs/assets/tour/01-profile.png" width="940" alt="Discord profile alongside Auto Detect, Active Tab Only and Manual controls"></a>
+  <a href="docs/assets/tour/01-profile.png"><img src="docs/assets/tour/01-profile.png?v=netflix" width="940" alt="Discord showing Watching Netflix, Proxies and playback time next to Chrome’s sharing controls"></a>
 </p>
 
 ### Chrome and privacy

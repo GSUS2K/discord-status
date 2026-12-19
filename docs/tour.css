@@ -1,6 +1,6 @@
 .tour-hero {
   display:block; position:relative; width:min(100%,500px); margin:auto;
-  aspect-ratio:5/6; isolation:isolate;
+  aspect-ratio:4/5; isolation:isolate;
 }
 .tour-hero::before {
   position:absolute; inset:-15%; content:""; z-index:-1;
@@ -9,7 +9,7 @@
 }
 .tour-hero img { display:block; position:absolute; height:auto; border-radius:5%;
   box-shadow:0 0 0 1px #d5ddff38,0 30px 65px #01041280 }
-.profile-shot { width:69%; right:4%; top:0 }
+.tour-hero .profile-shot { width:64%; right:4%; top:0; aspect-ratio:375/530; object-fit:cover; object-position:top }
 .tour-hero .mode-shot { width:69%; bottom:0; left:0; border-radius:16px; outline:6px solid #0a1224 }
 .tour [hidden] { display:none!important }
 .tour .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }

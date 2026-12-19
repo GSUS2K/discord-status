@@ -141,7 +141,14 @@ for (const file of visibleUiFiles) {
   }
 }
 
-for (const file of ['README.md', 'docs/index.html', 'docs/assets/showcase-discord.svg', 'docs/assets/showcase-selector.svg', 'docs/assets/store-small-promo.svg', 'docs/assets/store-marquee-promo.svg']) {
+// The current gallery uses captured PNGs. Only legacy SVGs feature the sample series.
+for (const file of ['README.md', 'docs/index.html']) {
+  const gallery = new Set([...readFileSync(file, 'utf8').matchAll(/assets\/tour\/(\d\d-[a-z-]+\.png)/g)].map(match => match[1]));
+  if (gallery.size !== 14 || [...gallery].some(name => !existsSync('docs/assets/tour/' + name))) {
+    throw new Error(file + ' is missing product tour screenshots');
+  }
+}
+for (const file of ['docs/assets/showcase-discord.svg', 'docs/assets/showcase-selector.svg', 'docs/assets/store-small-promo.svg', 'docs/assets/store-marquee-promo.svg']) {
   const content = readFileSync(file, 'utf8');
   if (!/Stranger Things/i.test(content)) {
     console.error(`${file} is missing the verified media example`);
