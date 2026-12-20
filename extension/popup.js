@@ -176,7 +176,7 @@ function updateStatus() {
       icon.alt = '';
       const copy = document.createElement('div');
       copy.className = 'empty-status-copy';
-      copy.innerHTML = '<b>Ready for an activity</b><span>Open supported media or choose Manual.</span>';
+      copy.innerHTML = '<b>Ready for an activity</b><span>Open supported media or choose Custom.</span>';
       statusDiv.append(icon, copy);
       return;
     }
@@ -231,12 +231,6 @@ function updateSelectedTabLabel() {
     }
 
     if (selectedTabId === null) {
-      const activeActivity = activities.find(activity => activity.isActiveTab);
-      if (activeActivity) {
-        selectedTabLabel.textContent = `Auto · ${activeActivity.platform || 'Current tab'}`;
-        return;
-      }
-
       selectedTabLabel.textContent = result.currentActivity ? 'Auto · ' + result.currentActivity.platform : 'Auto · Waiting for activity';
       return;
     }
@@ -247,7 +241,7 @@ function updateSelectedTabLabel() {
     }
 
     const tabTitle = selectedActivity.tabTitle || selectedActivity.platform || 'Unknown';
-    selectedTabLabel.textContent = `Selected tab: ${tabTitle}`;
+    selectedTabLabel.textContent = `Pinned · ${tabTitle}`;
   });
 }
 
@@ -346,7 +340,9 @@ function renderDetectedTabs() {
       return;
     }
 
-    const sortedActivities = [...activities].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+    const sortedActivities = [...activities].sort((a, b) =>
+      Number(b.tabId === selectedTabId) - Number(a.tabId === selectedTabId) ||
+      String(a.platform).localeCompare(String(b.platform)) || a.tabId - b.tabId);
     const filteredActivities = query
       ? sortedActivities.filter(activity => matchesActivitySearch(activity, query))
       : sortedActivities;
@@ -388,7 +384,7 @@ function renderDetectedTabs() {
 
       const button = document.createElement('button');
       button.className = `tab-select${isSelected ? ' active' : ''}`;
-      button.textContent = isSelected ? 'Selected' : 'Use';
+      button.textContent = isSelected ? 'Pinned' : 'Pin';
       button.disabled = tabId === null;
       button.addEventListener('click', () => {
         chrome.runtime.sendMessage({ action: 'selectActivityTab', tabId }).then(result => {
@@ -532,20 +528,27 @@ function updateToggle(enabled) {
   toggleBtn.setAttribute('aria-pressed', String(enabled));
 }
 
+document.getElementById('chooseTabBtn').addEventListener('click', () => {
+  const input = document.getElementById('activitySearchInput');
+  input.value = '';
+  input.dispatchEvent(new Event('input'));
+  input.focus({ preventScroll: true });
+  input.closest('.activity-section').scrollIntoView({ block: 'start' });
+});
+
 modeBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.mode;
-    chrome.storage.local.set({ mode });
     updateMode(mode);
-    sendRuntimeMessage({ action: 'changeMode', mode });
-    showToast(mode === 'manual' ? 'Manual mode enabled' : 'Auto detect enabled');
+    if (mode === 'auto') sendRuntimeMessage({ action: 'changeMode', mode });
+    showToast(mode === 'manual' ? 'Editing a draft · Set status to share' : 'Auto detect enabled');
   });
 });
 
 pickBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const autoPickMode = btn.dataset.autoPickMode;
-    chrome.storage.local.set({ autoPickMode });
+    updateMode('auto');
     updateAutoPickMode(autoPickMode);
     sendRuntimeMessage({ action: 'changeAutoPickMode', autoPickMode });
     showToast(autoPickMode === 'active' ? 'Only active tab will update' : 'Smart auto pick enabled');
@@ -585,7 +588,7 @@ async function loadDrafts() {
   const blocked = (Array.isArray(blockedDomains) ? blockedDomains : String(blockedDomains || '').split(','))
     .map(s => s.trim().toLowerCase()).filter(Boolean);
   const tabs = (await chrome.tabs.query({})).filter(tab => !tab.incognito && /^https?:\/\//i.test(tab.url || ''));
-  const policies = await chrome.runtime.sendMessage({ action: 'draftPolicies', hosts: tabs.map(tab => new URL(tab.url).host) });
+  const policies = await chrome.runtime.sendMessage({ action: 'draftPolicies', pages: tabs.map(tab => tab.url) });
   for (const [index, tab] of tabs.entries()) {
     if (policies[index] === 'block') continue;
     const host = new URL(tab.url).hostname;
@@ -619,7 +622,7 @@ setActivityBtn.addEventListener('click', async () => {
     const result = await chrome.runtime.sendMessage({
       action: 'setManualActivity', ...window.statusEditor.request()
     });
-    showToast(result?.ok ? 'Status updated' : result?.reason || 'Check the companion connection');
+    showToast(result?.ok ? 'Custom status sent' : result?.reason || 'Check the companion connection');
   } catch (error) {
     showToast(error.message || 'Could not reach the extension');
   } finally {

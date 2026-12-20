@@ -87,3 +87,8 @@ html[data-size="120"] .shell .brand .subtitle { display: none; }
   .shell header { flex-wrap: wrap; }
   .shell .brand { min-width: 90px; }
 }
+
+.shell .activity-section { scroll-margin-top: 84px; }
+.shell .source-actions .actions { flex-wrap: wrap; }
+.shell .source-actions #chooseTabBtn { background: #2659aa; color: #fff; }
+.shell .source-actions #selectedTabLabel { max-height: 3.1em; line-height: 1.5; overflow: hidden; }

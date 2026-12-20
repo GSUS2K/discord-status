@@ -73,6 +73,26 @@ let currentActivity = null;
 let lastActivity = null;
 let lastReport = null;
 let reportGeneration = 0;
+let selectionEpoch = 0;
+let publishing = null;
+const closedTabs = new Set();
+// Keep writes ordered. A late response must never undo a newer click.
+function enqueueWrite(fn) {
+  const pending = publishing ? publishing.catch(() => {}).then(fn) : fn();
+  publishing = pending;
+  const finish = () => { if (publishing === pending) publishing = null; };
+  pending.then(finish, finish);
+  return pending;
+}
+function chooseAuto() {
+  selectionEpoch++;
+  invalidateReport();
+  mode = 'auto';
+  selectedTabId = null;
+  companionManualModeActive = false;
+  chrome.storage.local.set({ mode, selectedTabId, companionSelectedActivityId: null });
+  if (isEnabled) applyBestActivity(true);
+}
 function invalidateReport() {
   lastReport = null;
   reportGeneration++;
@@ -150,12 +170,14 @@ function sendManual(request, sendResponse) {
     platform: 'Manual',
     lastSeen: Date.now()
   };
+  selectionEpoch++;
   mode = 'manual';
   companionManualModeActive = false;
   selectedTabId = null;
   chrome.storage.local.set({ mode, selectedTabId: null, companionSelectedActivityId: currentActivity.id });
   log('info', 'Manual activity set', { title: currentActivity.activityName });
-  updateDiscordStatus(currentActivity).then(ok => sendResponse({ ok: Boolean(ok) }));
+  updateDiscordStatus(currentActivity, true).then(ok => sendResponse({ ok: Boolean(ok) }),
+    error => sendResponse({ ok: false, reason: error.message }));
   return true;
 }
 
@@ -228,6 +250,10 @@ chrome.commands?.onCommand.addListener(command => {
   runCommand(command).catch(error => log('warn', 'Shortcut failed', { error: error.message }));
 });
 
+let extraSettingsReady = false;
+const withExtraSites = typeof importScripts === 'function';
+if (withExtraSites) importScripts('extra-sites.js');
+
 // Initialize
 chrome.storage.local.get([
   'enabled',
@@ -235,6 +261,7 @@ chrome.storage.local.get([
   'autoPickMode',
   'selectedTabId',
   'detectedActivities',
+  'currentActivity',
   'serverUrl',
   'updateInterval',
   'enabledSites',
@@ -253,7 +280,14 @@ chrome.storage.local.get([
   autoPickMode = normalizeAutoPickMode(result.autoPickMode);
   selectedTabId = normalizeTabId(result.selectedTabId);
   settings = normalizeSettings(result);
+  extraSettingsReady = true;
   activityRegistry = arrayToRegistry(result.detectedActivities || []);
+  currentActivity = result.currentActivity?.extraOrigin ? null : result.currentActivity || null;
+  if (withExtraSites) extraReady.then(() => {
+    if (result.currentActivity?.extraOrigin) chrome.storage.local.set({currentActivity:null});
+    persistActivityRegistry();
+    refreshOpenTabs();
+  });
   removeDisabledActivities();
   log('info', 'Initialized', { enabled: isEnabled, mode, selectedTabId, settings });
   startTimers();
@@ -265,10 +299,25 @@ chrome.storage.local.get([
 
 // Listen for messages from popup and content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'extraPlayback') {
+    if (sender.tab && !sender.frameId && extraRule(sender.tab)) scanExtra(sender.tab);
+    return;
+  }
+  if (request.action === 'extraSites') {
+    if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+    extraCommand(request).then(sendResponse, error => sendResponse({error:error.message}));
+    return true;
+  }
   if (request.action === 'draftPolicies') {
     if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
     chrome.storage.local.get(['siteRules'], ({ siteRules = [] }) => {
-      sendResponse(request.hosts.map(host => siteRules.find(rule => rule.name === siteForUrl('https://' + host + '/'))?.privacy || 'normal'));
+      extraReady.then(() => sendResponse(request.pages.map(page => {
+        const site = siteForUrl(page);
+        if (site) return siteRules.find(rule => rule.name === site)?.privacy || 'normal';
+        const origin = extraOrigin(page);
+        if (!origin || extraRules.get(origin)?.mode === 'never') return 'block';
+        return extraRules.get(origin)?.format === 'site' ? 'name' : 'normal';
+      })));
     });
     return true;
   }
@@ -288,21 +337,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     chrome.storage.local.set({ mode });
     log('info', 'Mode changed', { mode });
 
-    if (mode === 'auto') {
-      companionManualModeActive = false;
-      selectedTabId = null;
-      chrome.storage.local.set({ selectedTabId: null, companionSelectedActivityId: null });
-      clearCompanionSelection();
-      applyBestActivity();
-    }
+    if (mode === 'auto') chooseAuto();
   } else if (request.action === 'changeAutoPickMode') {
     autoPickMode = normalizeAutoPickMode(request.autoPickMode);
     chrome.storage.local.set({ autoPickMode });
     log('info', 'Auto pick mode changed', { autoPickMode });
 
-    if (mode === 'auto' && isEnabled) {
-      applyBestActivity();
-    }
+    chooseAuto();
   } else if (request.action === 'setEnabledSites') {
     const enabledSites = Array.isArray(request.enabledSites)
       ? request.enabledSites.map(site => String(site).trim().toLowerCase()).filter(Boolean)
@@ -350,11 +391,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     chrome.storage.local.set({ selectedTabId });
 
     if (selectedTabId === null) {
-      companionManualModeActive = false;
-      mode = 'auto';
-      chrome.storage.local.set({ mode });
-      clearCompanionSelection();
-      applyBestActivity();
+      chooseAuto();
       sendResponse({ ok: true });
       return;
     }
@@ -365,12 +402,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       companionManualModeActive = false;
       chrome.storage.local.set({ mode, companionSelectedActivityId: selectedActivity.id || `tab:${selectedTabId}` });
       currentActivity = selectedActivity;
-      updateDiscordStatus(currentActivity).then(ok => sendResponse({ ok: Boolean(ok) }));
+      selectionEpoch++;
+      invalidateReport();
+      updateDiscordStatus(currentActivity, true).then(ok => sendResponse({ ok: Boolean(ok) }),
+    error => sendResponse({ ok: false, reason: error.message }));
       return true;
     }
   } else if (request.action === 'activityDetected') {
     const tabId = sender.tab?.id;
-    if (!Number.isFinite(tabId)) {
+    if (!Number.isFinite(tabId) || closedTabs.has(tabId)) {
       log('warn', 'Ignoring activity without a sender tab', { activity: request.activity });
       sendResponse({ ok: false, reason: 'missing-tab' });
       return;
@@ -427,9 +467,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       state: enrichedActivity.state
     });
 
-    if (isEnabled && (mode === 'auto' || selectedTabId === tabId)) {
-      applyBestActivity();
-    }
+    if (isEnabled && mode === 'auto') applyBestActivity();
+    else refreshInventory();
   } else if (request.action === 'refreshSelectedActivity') {
     invalidateReport();
     refreshOpenTabs();
@@ -483,6 +522,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       settings = normalizeSettings(result);
       log('info', 'Settings reloaded', { settings });
       removeDisabledActivities();
+      if (withExtraSites) refreshOpenTabs();
       if (settings.privacyMode === 'private') clearDiscordStatus();
       else if (mode === 'auto' && isEnabled) applyBestActivity();
       startTimers();
@@ -500,19 +540,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  if (withExtraSites) forgetExtraTab(tabId);
+  closedTabs.add(tabId);
+  if (closedTabs.size > 512) closedTabs.delete(closedTabs.values().next().value);
+  selectionEpoch++;
+  invalidateReport();
   const wasCurrent = currentActivity?.tabId === tabId;
   if (activityRegistry[tabId]) {
     delete activityRegistry[tabId];
     persistActivityRegistry();
   }
 
+  if (mode === 'manual') { refreshInventory(); return; }
   if (selectedTabId === tabId) {
     selectedTabId = null;
     chrome.storage.local.set({ selectedTabId });
     currentActivity = null;
     lastActivity = null;
-    clearDiscordStatus();
-  } else if (wasCurrent && mode === 'auto' && isEnabled) {
+    chrome.storage.local.set({ currentActivity: null, companionSelectedActivityId: null });
+    if (isEnabled) applyBestActivity();
+  } else if (mode === 'auto' && isEnabled && (wasCurrent || !currentActivity || currentActivity.tabId != null)) {
     applyBestActivity();
   }
 });
@@ -529,6 +576,16 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (withExtraSites && (changeInfo.url || changeInfo.status === 'complete')) {
+    const grant = temporarySites.get(tabId);
+    if (grant && extraOrigin(tab.url) !== grant.origin) forgetExtraTab(tabId);
+    if (activityRegistry[tabId]?.extraOrigin && !extraRule(tab)) removeExtra(tabId);
+    if (extraRule(tab)) {
+      if (changeInfo.url) extraScans.delete(tabId);
+      scanExtra(tab);
+      return;
+    }
+  }
   if (!changeInfo.url) {
     return;
   }
@@ -539,7 +596,10 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const changed = previous && pageIdentity(previous.sourceUrl || previous.url) !== pageIdentity(changeInfo.url);
   const wasCurrent = currentActivity?.tabId === tabId || selectedTabId === tabId;
   if (previous && (changed || !supported)) {
-    if (!supported && selectedTabId === tabId) selectedTabId = null;
+    if (!supported && selectedTabId === tabId) {
+      selectedTabId = null;
+      chrome.storage.local.set({selectedTabId, companionSelectedActivityId: null});
+    }
     delete activityRegistry[tabId];
     if (wasCurrent) currentActivity = null;
     persistActivityRegistry();
@@ -672,28 +732,13 @@ async function discoverBackendServer() {
   return null;
 }
 
-async function clearCompanionSelection() {
-  const discovered = await discoverBackendServer();
-  if (!discovered) return;
-
-  try {
-    await fetch(`${discovered.serverUrl}/api/select-activity`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selectedActivityId: null })
-    });
-  } catch (error) {
-    log('debug', 'Could not clear companion selection', { error: error.message });
-  }
-}
-
 function startTimers() {
   if (pruneTimer) clearInterval(pruneTimer);
   if (healthTimer) clearInterval(healthTimer);
   if (tickTimer) clearInterval(tickTimer);
 
   pruneTimer = setInterval(pruneStaleActivities, 5000);
-  healthTimer = setInterval(refreshBackendHealth, 15000);
+  healthTimer = setInterval(refreshBackendHealth, 5000);
   // Each detector replies with current metadata. Never re-send a cached title here.
   tickTimer = setInterval(refreshOpenTabs, settings.updateInterval * 1000);
 }
@@ -702,7 +747,7 @@ function arrayToRegistry(entries) {
   const registry = {};
   for (const entry of entries) {
     const tabId = normalizeTabId(entry?.tabId);
-    if (entry && tabId !== null) {
+    if (entry && !entry.extraOrigin && tabId !== null && !closedTabs.has(tabId)) {
       registry[tabId] = { ...entry, tabId };
     }
   }
@@ -713,40 +758,36 @@ function registryToArray() {
   return Object.values(activityRegistry).sort((a, b) => {
     if (a.tabId === activeTabId && b.tabId !== activeTabId) return -1;
     if (b.tabId === activeTabId && a.tabId !== activeTabId) return 1;
-    return b.lastSeen - a.lastSeen;
+    return Number(!!b.isPlaying) - Number(!!a.isPlaying) ||
+      Number(b.tabId === currentActivity?.tabId) - Number(a.tabId === currentActivity?.tabId) ||
+      a.tabId - b.tabId;
   });
 }
 
 function persistActivityRegistry() {
   chrome.storage.local.set({
     detectedActivities: registryToArray().map(privacyTransformActivity).filter(Boolean),
-    currentActivity: privacyTransformActivity(currentActivity),
+
     selectedTabId
   });
 }
 
 function pickAutoActivity() {
   const activeActivity = getFreshActiveActivity();
-  if (activeActivity) {
-    return activeActivity;
-  }
-
-  if (autoPickMode === 'active') {
-    return null;
-  }
-
-  const entries = registryToArray();
-  return entries.length > 0 ? entries[0] : null;
+  if (autoPickMode === 'active' || activeActivity?.isPlaying) return activeActivity;
+  const entries = registryToArray().filter(item => Date.now() - item.lastSeen <= settings.staleThresholdMs);
+  return entries.find(item => item.isPlaying) || activeActivity || entries[0] || null;
 }
 
-function applyBestActivity() {
+function applyBestActivity(explicit = false) {
+  if (mode !== 'auto' || !isEnabled) return;
   const selectedActivity = selectedTabId !== null ? activityRegistry[selectedTabId] : null;
-  currentActivity = selectedActivity || pickAutoActivity();
+  currentActivity = selectedTabId !== null ? selectedActivity : pickAutoActivity();
 
   if (currentActivity) {
-    updateDiscordStatus(currentActivity);
+    updateDiscordStatus(currentActivity, explicit).catch(error => log('warn', 'Auto selection failed', { message: error.message }));
   } else {
-    clearDiscordStatus(true);
+    clearDiscordStatus(!explicit);
   }
 }
 
@@ -791,12 +832,11 @@ function pruneStaleActivities() {
 
   persistActivityRegistry();
 
+  if (mode === 'manual') { refreshInventory(); return; }
   if (selectedTabId !== null && !activityRegistry[selectedTabId]) {
-    selectedTabId = null;
-    chrome.storage.local.set({ selectedTabId });
     currentActivity = null;
     lastActivity = null;
-    clearDiscordStatus();
+    clearDiscordStatus(true);
   } else if (currentActivity?.tabId != null && !activityRegistry[currentActivity.tabId] && mode === 'auto' && isEnabled) {
     applyBestActivity();
   }
@@ -832,7 +872,20 @@ function removeDisabledActivities() {
 
 function refreshOpenTabs() {
   chrome.tabs.query({}, (tabs) => {
+    if (chrome.runtime.lastError) return;
+    const open = new Set(tabs.map(tab => tab.id));
+    const missing = Object.keys(activityRegistry).map(Number).filter(id => !open.has(id));
+    if (missing.length || (selectedTabId !== null && !open.has(selectedTabId)) ||
+        (currentActivity?.tabId != null && !open.has(currentActivity.tabId))) {
+      for (const id of missing) delete activityRegistry[id];
+      if (!open.has(selectedTabId)) selectedTabId = null;
+      persistActivityRegistry();
+      if (mode === 'auto' && isEnabled) applyBestActivity();
+      else refreshInventory();
+    }
     for (const tab of tabs) {
+      if (withExtraSites && extraRule(tab)) { scanExtra(tab); continue; }
+      if (activityRegistry[tab.id]?.extraOrigin) removeExtra(tab.id);
       if (!tab.id || !isUrlSupported(tab.url)) continue;
       ensureTabDetector(tab);
     }
@@ -843,7 +896,7 @@ function ensureTabDetector(tab) {
   if (!tab?.id) return;
   chrome.tabs.sendMessage(tab.id, { action: 'detectActivity' }, () => {
     const error = chrome.runtime.lastError;
-    if (!error) return;
+    if (!error || closedTabs.has(tab.id)) return;
 
     if (!/Receiving end does not exist/i.test(error.message || '')) {
       log('debug', 'Tab refresh failed', { tabId: tab.id, error: error.message });
@@ -927,6 +980,7 @@ function isUrlSupported(url = '') {
 }
 
 function isSiteEnabled(activity, url = '') {
+  if (activity?.extraOrigin) return withExtraSites && permitExtra(activity);
   return url ? isUrlSupported(url) : settings.enabledSites.includes(siteKeyForActivity(activity));
 }
 
@@ -963,6 +1017,7 @@ function getRuleBlockReason(activity) {
     return 'blocked-domain';
   }
 
+  if (activity.extraOrigin && (!withExtraSites || !permitExtra(activity))) return 'not-allowed';
   const siteKey = siteKeyForActivity(activity);
   if (settings.siteRules?.some(rule => rule.name === siteKey && rule.privacy === 'block')) return 'site-blocked';
   if (settings.requirePlayingSites.includes(siteKey) && activity.isPlaying === false) {
@@ -979,6 +1034,15 @@ function getRuleBlockReason(activity) {
 function privacyTransformActivity(activity) {
   if (!activity || settings.privacyMode === 'private') return null;
 
+  if (activity.extraOrigin) {
+    if (!withExtraSites || !permitExtra(activity)) return null;
+    if (settings.privacyMode === 'platform') return {
+      id:activity.id, tabId:activity.tabId, extraOrigin:activity.extraOrigin, platform:activity.platform,
+      details:activity.platform, tabTitle:activity.platform, state:'Browsing', largeImageKey:'browsing',
+      lastSeen:activity.lastSeen, isActiveTab:activity.isActiveTab
+    };
+    return activity;
+  }
   const rule = settings.siteRules?.find(item => item.name === siteKeyForActivity(activity));
   if (rule?.privacy === 'block') return null;
   const icon = validArtwork(rule?.icon) ? rule.icon : '';
@@ -1021,7 +1085,8 @@ function actionForPlatform(platform = '') {
 }
 
 // Update Discord status
-async function updateDiscordStatus(activity) {
+async function updateDiscordStatus(activity, explicit = false) {
+  const epoch = selectionEpoch;
   if (!isEnabled) {
     return;
   }
@@ -1042,17 +1107,14 @@ async function updateDiscordStatus(activity) {
       state: displayActivity.state,
       serverUrl
     });
-    
-    // Store activity for popup to display
-    chrome.storage.local.set({ currentActivity: displayActivity });
-    
-    let response = await reportActivitiesToBackend(serverUrl, displayActivity);
 
-    if (!response.ok) {
+    let response = await reportActivitiesToBackend(serverUrl, displayActivity, explicit);
+
+    if (!response.ok && epoch === selectionEpoch) {
       const discovered = await discoverBackendServer();
-      if (discovered && discovered.serverUrl !== serverUrl) {
+      if (epoch === selectionEpoch && discovered && discovered.serverUrl !== serverUrl) {
         serverUrl = discovered.serverUrl;
-        response = await reportActivitiesToBackend(serverUrl, displayActivity);
+        response = await reportActivitiesToBackend(serverUrl, displayActivity, explicit);
       }
     }
 
@@ -1062,9 +1124,15 @@ async function updateDiscordStatus(activity) {
         discordRpcStatus: response.status === 503 ? 'disconnected' : 'unknown'
       });
       log('warn', 'Backend rejected activity update', { status: response.status, serverUrl });
+      if (explicit) {
+        const detail = await response.json().catch(() => ({}));
+        throw Object.assign(new Error(detail.message || 'Could not publish. Check the companion and reconnect Discord.'), {rejected:true});
+      }
       return;
     }
 
+    if (epoch !== selectionEpoch || currentActivity !== activity) return true;
+    chrome.storage.local.set({ currentActivity: displayActivity });
     if (activityChanged) {
       lastActivity = displayActivity;
     }
@@ -1072,8 +1140,10 @@ async function updateDiscordStatus(activity) {
     log('info', 'Activity sent successfully', { serverUrl });
     return true;
   } catch (error) {
+    if (error.rejected) throw error;
     chrome.storage.local.set({ backendStatus: 'unreachable' });
     log('warn', 'Backend not reachable', { error: error.message });
+    if (explicit) throw error;
   }
 }
 
@@ -1103,7 +1173,14 @@ function sameReport(a, b) {
     at === b.starts[i] || (at !== null && b.starts[i] !== null && Math.abs(at - b.starts[i]) < 1800));
 }
 
-async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
+// While a custom status or desktop app is pinned, keep the selector live
+// without asking the companion to publish any of the browser candidates.
+function refreshInventory() {
+  if (!isEnabled || mode !== 'manual' || settings.privacyMode === 'private') return;
+  reportActivitiesToBackend(settings.serverUrl, null).catch(() => {});
+}
+
+async function reportActivitiesToBackend(serverUrl, fallbackActivity, explicit = false) {
   const activities = registryToArray()
     .filter(item => !getRuleBlockReason(item) && isSiteEnabled(item, item.sourceUrl || item.url))
     .map(privacyTransformActivity)
@@ -1119,6 +1196,8 @@ async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
     : null;
   const body = {
     activities,
+    selectionIntent: !fallbackActivity ? 'inventory' : explicit ? 'choose' : 'follow',
+    preferredActivityId: fallbackId,
     selectedActivityId: selectedActivity?.id
       || (selectedTabId !== null ? `tab:${selectedTabId}` : null)
       || (mode === 'manual' && !companionManualModeActive ? fallbackId : null),
@@ -1126,12 +1205,12 @@ async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
   };
 
   const identity = reportIdentity(serverUrl, body);
-  const automatic = mode === 'auto' && fallbackActivity?.tabId != null;
+  const automatic = !fallbackActivity || (mode === 'auto' && fallbackActivity.tabId != null);
   if (automatic && sameReport(lastReport, identity) && Date.now() - lastReport.sent < 45000) {
     return lastReport.pending;
   }
   const generation = ++reportGeneration;
-  const pending = postReport(serverUrl, body, fallbackActivity);
+  const pending = enqueueWrite(() => postReport(serverUrl, body, fallbackActivity));
   lastReport = automatic ? { ...identity, sent: Date.now(), pending } : null;
   try {
     const response = await pending;
@@ -1144,13 +1223,14 @@ async function reportActivitiesToBackend(serverUrl, fallbackActivity) {
 }
 
 async function postReport(serverUrl, body, fallbackActivity) {
-  const response = await fetch(`${serverUrl}/api/report-activities`, {
+  const route = body.selectionIntent === 'inventory' ? 'browser-inventory' : 'report-activities';
+  const response = await fetch(`${serverUrl}/api/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    signal: AbortSignal.timeout(8000), body: JSON.stringify(body)
   });
 
-  if (response.status === 404) {
+  if (response.status === 404 && fallbackActivity) {
     return sendActivityToBackend(serverUrl, fallbackActivity);
   }
 
@@ -1158,6 +1238,10 @@ async function postReport(serverUrl, body, fallbackActivity) {
 }
 
 function normalizeActivityForBackend(activity) {
+  if (activity.extraOrigin) {
+    const {extraOrigin, ...safe} = activity;
+    return {...safe, isActiveTab: activity.tabId === activeTabId};
+  }
   const tabId = normalizeTabId(activity?.tabId);
   return {
     ...activity,
@@ -1178,12 +1262,12 @@ async function clearDiscordStatus(automatic = false) {
     const serverUrl = discovered?.serverUrl || settings.serverUrl;
 
     if (generation !== reportGeneration) return;
-    if (automatic && (discovered?.health?.selected_activity_id === 'manual:companion' ||
+    if (automatic && (discovered?.health?.selected_activity_id?.startsWith('manual:') ||
         discovered?.health?.selected_activity_id?.startsWith('system:'))) return;
-    await fetch(`${serverUrl}/api/clear-activity`, {
+    await enqueueWrite(() => fetch(`${serverUrl}/api/clear-activity`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
+      headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000)
+    }));
 
     if (generation !== reportGeneration) return;
     chrome.storage.local.set({ currentActivity: null });
@@ -1218,6 +1302,8 @@ async function reconnectDiscord() {
 }
 
 async function refreshBackendHealth() {
+  const epoch = selectionEpoch;
+  const generation = reportGeneration;
   try {
     const discovered = await discoverBackendServer();
     if (!discovered) {
@@ -1227,6 +1313,7 @@ async function refreshBackendHealth() {
       return;
     }
 
+    if (generation !== reportGeneration || epoch !== selectionEpoch || publishing) return;
     if (!discovered.health.last_activity || discovered.health.discord_rpc !== 'connected' || discovered.health.privacy_shield) invalidateReport();
     syncCompanionSelection(discovered.health);
 
@@ -1258,16 +1345,26 @@ function syncCompanionSelection(health = {}) {
   const selectedId = typeof health.selected_activity_id === 'string' && health.selected_activity_id.trim()
     ? health.selected_activity_id.trim()
     : null;
+  if (!selectedId && health.last_activity?.tabId != null &&
+      closedTabs.has(health.last_activity.tabId) && mode === 'auto' && isEnabled) {
+    invalidateReport();
+    applyBestActivity();
+    return;
+  }
   const selectedTab = selectedId?.startsWith('tab:')
     ? normalizeTabId(selectedId.slice(4))
     : null;
 
+  if (selectedTab !== null && closedTabs.has(selectedTab)) {
+    if (isEnabled && !publishing) applyBestActivity();
+    return;
+  }
   if (selectedId) {
     const isBrowserTabSelection = selectedId.startsWith('tab:');
     companionManualModeActive = !isBrowserTabSelection;
     mode = isBrowserTabSelection ? 'auto' : 'manual';
     selectedTabId = selectedTab;
-    const companionActivity = isBrowserTabSelection
+    const companionActivity = health.last_activity?.id !== selectedId ? null : isBrowserTabSelection
       ? privacyTransformActivity(activityRegistry[selectedTab] || null)
       : activityFromCompanionSnapshot(health.last_activity);
     currentActivity = companionActivity;
@@ -1293,7 +1390,7 @@ function syncCompanionSelection(health = {}) {
     return;
   }
 
-  if (companionManualModeActive) {
+  if (companionManualModeActive || mode === 'manual') {
     companionManualModeActive = false;
     mode = 'auto';
     selectedTabId = null;

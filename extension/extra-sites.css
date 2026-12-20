@@ -1,0 +1,14 @@
+#extraSite[hidden], #extraSite [hidden] {display:none!important}
+#extraSite, #extraManager {font: 13px/1.5 Manrope,system-ui,sans-serif; color:inherit; overflow-wrap:anywhere}
+#extraSite summary {cursor:pointer; color:inherit}
+#extraSite summary span, #extraSite small {font-size:12px;color:#a4b9d5}
+#extraSite summary b {margin:0 8px}
+#extraSite summary small {color:#69e2c1}
+#extraSite .extra-form {display:grid;gap:8px}
+#extraSite :is(input,select) {box-sizing:border-box;display:block;width:100%;min-height:36px;margin-top:4px;padding:7px 10px;border-radius:9px;background:#0b1628;color:#eef5ff;border:1px solid #415572;font:inherit}
+#extraSite .extra-actions, #extraManager>div {display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+#extraManager>div {justify-content:space-between}
+#extraSite button, #extraManager button {width:auto;height:auto;min-height:34px;font:600 12px/1.4 Manrope,system-ui,sans-serif;padding:7px 10px;border:1px solid #425779;border-radius:9px;background:#15253b;color:#e8f0ff;cursor:pointer}
+#extraSite [data-act="once"] {background:#235abb}
+#extraSite .extra-preview:not(:empty) {background:#122e39;color:#a2f3d9;padding:10px;border-radius:10px}
+#extraManager {margin-top:18px;border-top:1px solid #415572}

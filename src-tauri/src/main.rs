@@ -36,6 +36,7 @@ use tauri_plugin_autostart::ManagerExt;
 mod startup;
 mod updater;
 mod artwork;
+mod confirmation;
 mod presence;
 use presence::{AppRule, Link, Schedule};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -256,6 +257,8 @@ struct IncomingActivity {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ActivityReport {
+    selection_intent: Option<String>,
+    preferred_activity_id: Option<String>,
     activities: Vec<IncomingActivity>,
     selected_activity_id: Option<String>,
     auto_pick_mode: Option<String>,
@@ -816,20 +819,21 @@ async fn select_activity_id(
             return Err(message.0.message);
         }
     } else {
+        if !selecting_auto { return Err("This source is no longer available.".into()); }
         if selecting_auto {
             let auto_activity = {
                 let inner = state.inner.lock().map_err(|error| error.to_string())?;
                 inner
                     .activity_inbox
                     .iter()
-                    .filter(|activity| activity.id != COMPANION_CUSTOM_ACTIVITY_ID)
+                    .filter(|activity| !activity.id.starts_with("manual:"))
                     .find(|activity| activity.is_active_tab)
                     .cloned()
                     .or_else(|| {
                         inner
                             .activity_inbox
                             .iter()
-                            .find(|activity| activity.id != COMPANION_CUSTOM_ACTIVITY_ID)
+                            .find(|activity| !activity.id.starts_with("manual:"))
                             .cloned()
                     })
             };
@@ -839,12 +843,7 @@ async fn select_activity_id(
                 if !status.is_success() {
                     return Err(message.0.message);
                 }
-            } else if state
-                .inner
-                .lock()
-                .map(|inner| inner.system_activity.is_none())
-                .unwrap_or(true)
-            {
+            } else {
                 let _ = clear_activity_response(&state);
             }
         }
@@ -1210,6 +1209,7 @@ async fn start_server(state: AppState) -> Result<(), String> {
         .route("/api/status", get(api_status))
         .route("/api/update-activity", post(update_activity))
         .route("/api/report-activities", post(report_activities))
+        .route("/api/browser-inventory", post(report_activities))
         .route("/api/select-activity", post(select_activity))
         .route("/api/clear-activity", post(clear_activity))
         .route("/api/reconnect-rpc", post(reconnect_activity_rpc))
@@ -1505,7 +1505,7 @@ fn spawn_system_activity_monitor(app: AppHandle, state: AppState) {
                 }
                 (
                     selected_system.filter(|_| inner.rpc_connected),
-                    is_allowed && inner.activity_inbox.is_empty() && inner.rpc_connected,
+                    is_allowed && inner.selected_activity_id.is_none() && inner.activity_inbox.iter().all(|a| a.id.starts_with("manual:")) && inner.rpc_connected,
                     selected_removed && inner.activity_inbox.is_empty() && inner.rpc_connected,
                 )
             };
@@ -1696,6 +1696,29 @@ mod tests {
         activity_display_name, clean_system_window_title, normalize_app_key,
         system_apps_for_status, SystemActivity,
     };
+
+    #[test]
+    fn short_custom_text_is_preserved() {
+        assert_eq!(super::discord_lines("hi".into(), "o".into()), ("hi · o".into(), String::new()));
+    }
+
+    #[tokio::test]
+    async fn background_reports_respect_custom_pins_until_auto_is_chosen() {
+        use super::*;
+        let state = AppState { inner: Arc::new(Mutex::new(InnerState::new(read_settings(), None))) };
+        for (intent, expected) in [("choose", Some("manual:extension")), ("follow", Some("manual:extension")),
+            ("inventory", Some("manual:extension")), ("choose", None)] {
+            let first = state.inner.lock().unwrap().activity_inbox.is_empty();
+            let mut report = serde_json::json!({"selectionIntent":intent,
+                "activities":[{"id":"tab:42","tabId":42,"details":"YouTube","isActiveTab":true}]});
+            if first {
+                report["selectedActivityId"] = serde_json::json!("manual:extension");
+                report["activities"][0] = serde_json::json!({"id":"manual:extension","activityName":"Twest","details":"hi","state":"o"});
+            }
+            let _ = report_activities(State(state.clone()), Json(serde_json::from_value(report).unwrap())).await;
+            assert_eq!(state.inner.lock().unwrap().selected_activity_id.as_deref(), expected);
+        }
+    }
 
     #[test]
     fn shield_blocks_every_source_before_connecting_to_discord() {
@@ -2051,15 +2074,15 @@ async fn clear_activity(State(state): State<AppState>) -> impl IntoResponse {
 
 fn clear_activity_response(state: &AppState) -> (StatusCode, Json<ApiMessage>) {
     let mut inner = state.inner.lock().expect("state poisoned");
-    if let Some(mut rpc) = inner.rpc.take() {
-        match rpc.clear_activity() {
-            Ok(()) => {
+    inner.last_activity = None;
+    inner.sent_presence = None;
+    inner.activity_inbox.clear();
+    inner.selected_activity_id = None;
+    if let Some(rpc) = inner.rpc.take() {
+        match confirmation::publish(rpc, serde_json::Value::Null) {
+            Ok(rpc) => {
                 inner.rpc = Some(rpc);
                 inner.rpc_connected = true;
-                inner.last_activity = None;
-                inner.sent_presence = None;
-                inner.activity_inbox.clear();
-                inner.selected_activity_id = None;
                 inner.last_log = "Discord activity cleared.".to_string();
                 return (
                     StatusCode::OK,
@@ -2068,7 +2091,6 @@ fn clear_activity_response(state: &AppState) -> (StatusCode, Json<ApiMessage>) {
             }
             Err(error) => {
                 let message = error.to_string();
-                close_rpc_client(Some(rpc));
                 inner.last_rpc_error = Some(message.clone());
                 inner.rpc_connected = false;
                 inner.rpc_connecting = false;
@@ -2103,75 +2125,53 @@ async fn report_activities(
     Json(report): Json<ActivityReport>,
 ) -> impl IntoResponse {
     mark_extension_seen(&state);
-    let activities = normalize_activity_report(report.activities, report.selected_activity_id.as_deref());
-    let incoming_selected_id = report.selected_activity_id.clone();
-    let previous_selected_id = state
-        .inner
-        .lock()
-        .expect("state poisoned")
-        .selected_activity_id
-        .clone();
-    let selected_id = report
-        .selected_activity_id
-        .or(previous_selected_id)
-        .filter(|id| {
-            if id == COMPANION_CUSTOM_ACTIVITY_ID {
-                return state
-                    .inner
-                    .lock()
-                    .map(|inner| {
-                        inner
-                            .activity_inbox
-                            .iter()
-                            .any(|activity| activity.id == COMPANION_CUSTOM_ACTIVITY_ID)
-                    })
-                    .unwrap_or(false);
-            }
-            if activities
-                .iter()
-                .any(|activity| activity_id(activity).as_str() == id.as_str())
-            {
-                return true;
-            }
-            state
-                .inner
-                .lock()
-                .map(|inner| inner.system_apps.iter().any(|app| app.id == *id))
-                .unwrap_or(false)
-        });
-    let companion_owned_selection = incoming_selected_id.is_none()
-        && selected_id
-            .as_deref()
-            .map(|id| id == COMPANION_CUSTOM_ACTIVITY_ID || id.starts_with("system:"))
-            .unwrap_or(false);
-    let auto_pick_mode = report.auto_pick_mode.unwrap_or_else(|| "smart".to_string());
-    let chosen = choose_report_activity(&activities, selected_id.as_deref(), &auto_pick_mode);
-
-    {
-        let mut inner = state.inner.lock().expect("state poisoned");
-        let pinned_custom = inner
-            .activity_inbox
-            .iter()
-            .find(|activity| activity.id == COMPANION_CUSTOM_ACTIVITY_ID)
-            .cloned();
-        inner.activity_inbox = activities.iter().map(activity_entry_from_payload).collect();
-        if let Some(custom) = pinned_custom {
-            inner
-                .activity_inbox
-                .retain(|activity| activity.id != custom.id);
-            inner.activity_inbox.insert(0, custom);
-        }
-        inner.selected_activity_id = selected_id.clone();
+    let mut inner = state.inner.lock().expect("state poisoned");
+    if report.selection_intent.as_deref() == Some("inventory") {
+        let tabs = normalize_activity_report(report.activities, inner.selected_activity_id.as_deref());
+        inner.activity_inbox.retain(|a| a.tab_id.is_none());
+        inner.activity_inbox.extend(tabs.iter().filter(|a| a.tab_id.is_some()).map(activity_entry_from_payload));
+        return (StatusCode::OK, Json(ApiMessage::success("Browser sources refreshed")));
     }
+    // Only explicit user actions can replace a companion pin. Older extensions
+    // omit selectionIntent, so preserve their existing selection protocol.
+    let stale_pin = report.selection_intent.as_deref() == Some("follow")
+        && report.selected_activity_id.is_some() && inner.selected_activity_id.is_none();
+    let requested = match report.selection_intent.as_deref() {
+        Some("choose") => report.selected_activity_id,
+        Some("follow") => inner.selected_activity_id.clone(),
+        _ => report.selected_activity_id.or_else(|| inner.selected_activity_id.clone()),
+    };
+    let activities = normalize_activity_report(report.activities, requested.as_deref().or(report.preferred_activity_id.as_deref()));
+    let selected_id = requested.filter(|id| {
+        activities.iter().any(|a| activity_id(a) == *id)
+            || inner.system_apps.iter().any(|app| app.id == *id)
+            || (id.starts_with("manual:") && inner.activity_inbox.iter().any(|a| a.id == *id))
+    });
+    let auto_pick_mode = report.auto_pick_mode.unwrap_or_else(|| "smart".into());
+    let preferred = report.preferred_activity_id.as_deref().filter(|_| !stale_pin).filter(|id| {
+        activities.iter().any(|a| activity_id(a) == *id &&
+            (auto_pick_mode != "active" || a.is_active_tab == Some(true)))
+    });
+    let chosen = choose_report_activity(&activities, selected_id.as_deref().or(preferred), &auto_pick_mode);
+    let pinned = inner.activity_inbox.iter().find(|a| a.id.starts_with("manual:") &&
+        selected_id.as_ref() == Some(&a.id)).cloned();
+    inner.activity_inbox = activities.iter().map(activity_entry_from_payload).collect();
+    if let Some(entry) = pinned {
+        if !inner.activity_inbox.iter().any(|a| a.id == entry.id) {
+            inner.activity_inbox.insert(0, entry);
+        }
+    }
+    inner.selected_activity_id = selected_id.clone();
+    drop(inner);
 
-    if selected_id.as_deref() == Some(COMPANION_CUSTOM_ACTIVITY_ID) {
+    if selected_id.as_deref().is_some_and(|id| id.starts_with("manual:")) {
         let selected = state
             .inner
             .lock()
             .expect("state poisoned")
             .activity_inbox
             .iter()
-            .find(|activity| activity.id == COMPANION_CUSTOM_ACTIVITY_ID)
+            .find(|activity| Some(&activity.id) == selected_id.as_ref())
             .cloned();
         if let Some(activity) = selected {
             return apply_activity_payload(&state, payload_from_activity_entry(&activity));
@@ -2195,12 +2195,6 @@ async fn report_activities(
         }
     }
 
-    if companion_owned_selection {
-        return (
-            StatusCode::OK,
-            Json(ApiMessage::success("Companion selection retained")),
-        );
-    }
 
     if let Some(activity) = chosen {
         apply_activity_payload(&state, activity)
@@ -2236,6 +2230,7 @@ fn select_activity_from_inbox(
             .find(|activity| &activity.id == id)
             .cloned()
     });
+    if activity_id.is_some() && selected.is_none() { return None; }
     inner.selected_activity_id = selected.as_ref().map(|activity| activity.id.clone());
     selected
 }
@@ -2536,6 +2531,14 @@ impl SentPresence {
     }
 }
 
+fn discord_lines(details: String, state: String) -> (String, String) {
+    if state.chars().count() == 1 || (details.chars().count() < 2 && !state.is_empty()) {
+        return (truncate(&format!("{details} · {state}"), 128), String::new());
+    }
+    if details.chars().count() < 2 { return (format!("Status · {details}"), state); }
+    (details, state)
+}
+
 fn apply_activity_payload(
     state: &AppState,
     payload: IncomingActivity,
@@ -2576,6 +2579,9 @@ fn apply_activity_payload(
         .as_deref()
         .and_then(discord_external_image_url)
         .unwrap_or_else(|| stable_large_image.clone());
+    // Discord rejects one-character details/state. Keep short custom text visible.
+    let (display_details, presence_state) = discord_lines(display_details, presence_state);
+    let display_name = if display_name.chars().count() == 1 { format!("Status · {display_name}") } else { display_name };
     let mut activity = Activity::new()
         .name(display_name)
         .activity_type(activity_type_for_payload(&payload, &platform))
@@ -2592,7 +2598,7 @@ fn apply_activity_payload(
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        assets = assets.large_text(truncate(text, 128));
+        if text.trim().chars().count() >= 2 { assets = assets.large_text(truncate(text, 128)); }
     }
     if let Some(key) = payload
         .small_image_key
@@ -2613,7 +2619,7 @@ fn apply_activity_payload(
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        assets = assets.small_text(truncate(text, 128));
+        if text.trim().chars().count() >= 2 { assets = assets.small_text(truncate(text, 128)); }
     }
     activity = activity.assets(assets);
 
@@ -2648,6 +2654,9 @@ fn apply_activity_payload(
     if inner.idle || payload.expires_at.is_some_and(|at| at <= now_millis()) {
         return (StatusCode::OK, Json(ApiMessage::success("Status hidden")));
     }
+    if inner.selected_activity_id.as_ref().is_some_and(|id| *id != activity_id(&payload)) {
+        return (StatusCode::CONFLICT, Json(ApiMessage::error("Another source is pinned")));
+    }
     if activity_id(&payload).starts_with("system:") && (!inner.settings.system_activity_enabled ||
         !presence::can_publish(&inner.settings.app_rules, &platform, &details)) {
         return (StatusCode::OK, Json(ApiMessage::success("Desktop activity hidden")));
@@ -2668,9 +2677,10 @@ fn apply_activity_payload(
     if let Some((start, end)) = playback {
         activity = activity.timestamps(Timestamps::new().start(start).end(end));
     }
-    if let Some(mut rpc) = inner.rpc.take() {
-        match rpc.set_activity(activity) {
-            Ok(()) => {
+    if let Some(rpc) = inner.rpc.take() {
+        match confirmation::publish(rpc, serde_json::json!(activity)) {
+            Ok(rpc) => {
+                inner.last_rpc_error = None;
                 inner.sent_presence = body.map(|body| SentPresence { body, playback, sent: Instant::now() });
                 inner.rpc = Some(rpc);
                 inner.rpc_connected = true;
@@ -2697,7 +2707,8 @@ fn apply_activity_payload(
             }
             Err(error) => {
                 let message = error.to_string();
-                close_rpc_client(Some(rpc));
+                inner.sent_presence = None;
+                inner.last_activity = None;
                 inner.rpc_connected = false;
                 inner.rpc_connecting = false;
                 inner.last_rpc_error = Some(message.clone());

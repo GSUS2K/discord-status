@@ -38,6 +38,8 @@ The companion sends Rich Presence data to Discord. Public image URLs may be load
 
 The extension can list regular open tabs locally for manual drafts. Choosing a draft copies the hostname and page title into editable fields. The draft is shared only when you set the status. The picker excludes incognito tabs and blocked domains.
 
+Other websites are off by default. Preview reads the current page locally. Share this tab uses temporary access, and Always share requests optional access for the specific site. The extension stores choices on this device. When enabled, the site name, title, playback details and public artwork links may be shared via the companion with Discord. The generic detector omits the page URL. Incognito tabs are excluded. Sensitive-page filters cannot identify every sensitive site. Reset a site in extension settings to stop automatic access.
+
 Supported websites such as YouTube, Netflix, Spotify, GitHub, ChatGPT, Google Meet, Twitch, Crunchyroll, Hotstar, Google, and Wikipedia are only inspected locally in the browser to detect activity for the user's status.
 
 ## Optional artwork uploads

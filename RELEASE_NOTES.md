@@ -1,10 +1,9 @@
-## Discord Status Companion 1.0.55
+## Discord Status 1.0.56
 
-If you are on 1.0.54 or earlier, download and install the companion for your system once. Most Windows users should choose the Setup EXE. Mac users should install from the DMG and launch from Applications.
+- Preview extra websites locally, share a single tab or approve a specific site for future visits. Customize its name, icon and title format. Reset permissions in extension settings.
+- Pin one activity, switch tabs without losing it and return to automatic selection when the pinned tab closes. Smart Auto prefers playing media.
+- Keep custom activities selected during background updates. The companion now checks Discord's reply before reporting success and handles short custom messages.
 
-- Future companion updates can be downloaded and installed directly from Updates. Review the release notes, choose Update now or postpone reminders for 24 hours.
-- Enable automatic installation and restart in Settings under Updates if you prefer. This is off by default. Installation briefly interrupts activity sharing and may require system permission.
-- The companion checks GitHub every six hours while running and verifies the package signature before installation. If installation fails, use the manual downloads below.
-- Chrome Web Store updates are delivered separately. Refresh your media tabs after an extension update.
+Companion 1.0.55 users can update in Settings under Updates. For 1.0.54 and earlier, install the appropriate package below once. Most Windows users should choose the Setup EXE. Chrome Web Store approval is separate. Refresh media tabs after the extension updates.
 
-The .sig, .app.tar.gz and latest.json files are for the updater. They are not required for manual installation.
+Extra sites are opt-in. Artwork and playback information depend on what the page exposes. The .sig, .app.tar.gz and latest.json assets are for the updater.

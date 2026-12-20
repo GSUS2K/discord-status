@@ -52,3 +52,10 @@
   #shotIndex { display:none }
 }
 @media(prefers-reduced-motion:reduce) { .tour-link img { transition:none } }
+
+.extra-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:16px }
+.extra-choices article { padding:22px; border:1px solid #30405c; border-radius:18px; background:#0d1729 }
+.extra-choices h3 { margin:0 0 10px; color:#91dfdf; font-size:19px }
+.extra-choices p,.extra-note { color:#bfcee3; line-height:1.65; margin:0 }
+.extra-note { margin-top:18px; font-size:14px }
+.hero a[href="#other-websites"] { color:#9acaff; text-decoration:underline; text-underline-offset:3px }

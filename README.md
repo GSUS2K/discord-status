@@ -17,12 +17,12 @@
 
 ## Install
 
-Browser activity needs two parts:
+For browser activity, install both the Chrome extension and the companion.
 
 1. Add the [Chrome extension](https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd).
 2. Choose the correct companion package on the [setup and download site](https://gsus2k.github.io/discord-status/#downloads).
 3. Keep Discord desktop open and start Discord Status Companion.
-4. Select **Auto** in the extension, or choose a specific activity yourself.
+4. Choose **Smart Auto**, use **Pin tab** for one source, or open **Custom** to write your own status.
 
 The companion can also show custom activities, VLC, supported desktop apps, and games without a browser tab.
 
@@ -33,6 +33,14 @@ The companion can also show custom activities, VLC, supported desktop apps, and 
 | Linux | Portable `.AppImage` | Debian/Ubuntu `.deb` |
 
 Every release includes `SHA256SUMS.txt` for verification.
+
+## New in 1.0.56
+
+- **Share another website.** Alongside the 40 built-in integrations, you can [preview and approve individual sites](#other-websites). Extra sites start off.
+- **Keep a source pinned.** Switching tabs leaves your selection in place. Close a pinned tab to return to automatic selection, or use **Return to Auto** at any time.
+- **Check what was sent.** The companion waits for Discord to acknowledge activity changes. If a custom status fails, check the companion for an error and use **Reconnect**.
+
+Already using 1.0.55? Open **Settings → Updates → Check for updates** in the companion. Chrome delivers the extension separately after store approval. Refresh open media tabs after updating.
 
 ## Product tour
 
@@ -95,39 +103,46 @@ Every release includes `SHA256SUMS.txt` for verification.
 
 | Mode | Behavior |
 | --- | --- |
-| Auto | Chooses the most relevant supported activity. |
-| Active tab | Shares only the supported tab you are currently using. |
-| Manual | Pins a detected activity or a custom status until you change it. |
+| Smart Auto | Prefers playing media and keeps a stable choice between background tabs. |
+| Active Tab Only | Shares the focused tab if it is supported or approved. |
+| Pin tab | Follows one selected tab even when you switch windows. |
+| Custom | Keeps the current activity while you edit. Choose **Set status** to publish. |
 
 Site toggles, blocked domains, hidden titles, incognito handling, meeting pauses, playback rules, and keyboard shortcuts are available in settings.
 
 ### Choosing artwork and websites
 
-Open **Automatic detection** in the extension to search the supported sites, turn individual detectors on or off, or use site logos when page artwork fails. **Detected Tabs** lets you pin a live activity. Choose **Auto pick** to release it.
+Open **Automatic detection** in the extension to search the supported sites, turn individual detectors on or off, or use site logos when page artwork fails. **Pin tab** jumps to the list of open tabs. A pin follows its tab across supported pages. Closing it returns to automatic selection. **Smart Auto** prefers playing media and keeps a stable background choice. **Active Tab Only** follows the focused tab. Choose **Return to Auto** to release a custom status or desktop pin.
 
-For any regular HTTP or HTTPS tab, choose **Manual**, pick an open website, review the title and message, then select **Set status**. This copies a snapshot without attaching the page URL. Incognito and blocked sites are excluded. Manual sharing in the extension requires normal privacy mode.
+For an eligible web page, choose **Custom**, pick an open website, review the title and message, then select **Set status**. This copies a snapshot without attaching the page URL. Incognito and blocked sites are excluded. Manual sharing in the extension requires normal privacy mode.
 
-Both **Manual** and the companion selector's **Custom** tab accept an optional thumbnail and a smaller badge. Use public direct HTTPS image links up to 300 characters. Avoid private links and expiring tokens. Discord must be able to retrieve the image without signing in. The Visual Studio icon is provided by [Icons8](https://icons8.com/icons/set/visual-studio).
+The extension and companion **Custom** editors accept an optional thumbnail and a smaller badge. Use public direct HTTPS image links up to 300 characters. Avoid private links and expiring tokens. Discord must be able to retrieve the image without signing in. The Visual Studio icon is provided by [Icons8](https://icons8.com/icons/set/visual-studio).
+
+### Other websites
+
+Open the popup on a regular web page outside the 40 integrations. Expand **Other website** and choose **Preview** to review the text locally. Use **Share this tab** for the current tab until it closes or leaves the site, or **Always share** to approve future visits to the same origin. **Pin tab** selects that tab over other sources. Custom status and existing pins take priority.
+
+Choose **Site name only** to hide titles and playback. You can override the name and public HTTPS image or use {site}, {title} and {action} in the title format. **Never share** blocks the site. Reset permissions in extension settings under **Other websites**. Browser restrictions, embedded players and unavailable artwork can limit detection. Sensitive-page checks are best effort. Only approve sites you trust.
 
 ### Upload an image
 
-In **Manual** or **Custom**, choose **Upload artwork**, then select a thumbnail or badge. The extension opens a separate tab to keep the editor open during file selection. Choose a PNG, JPEG or WebP up to 8 MB. The preview stays on your device until you click **Upload image**.
+In **Custom**, choose **Upload artwork**, then select a thumbnail or badge. The extension opens a separate tab to keep the editor open during file selection. Choose a PNG, JPEG or WebP up to 8 MB. The preview stays on your device until you click **Upload image**.
 
 New artwork uses [BasePic’s free API](https://basepic.com/developers) with no scheduled deletion, login, API key or configuration. Open the companion before uploading from Chrome. Choose **Upload image**, preview the file and confirm to publish it. Anyone with the link can view it. Keep the original because hosting and availability depend on BasePic. Open **Manage uploaded images** in the original app and profile to reuse or delete a picture. Deletion keys stay local and are excluded from backups.
 
 Older PixelVault links still expire after 30 days. Re-upload the original and update each preset or rule that uses it.
 
-### Setup and updates in 1.0.55
+### Setup and updates in 1.0.56
 
 1. Start Discord desktop, sign in and launch Discord Status Companion. Enable **Launch at login** if desired.
 2. For browser activity, enable the Chrome extension and refresh existing tabs. Play media or open a supported page. Check **Guide** for the live connection state.
 3. Pick an activity, use automatic detection or preview a custom status. Review **Privacy & icons** before sharing sensitive titles.
-4. Click the version indicator to compare both components. **Check now** queries GitHub. Install 1.0.55 manually once if you have an older companion. For future releases choose **Update now** or **Remind me later** (24 hours). **Settings → Updates** can install verified updates and restart automatically. This is off by default. OS permission prompts may still appear. Chrome handles Web Store updates separately. Store approval can take longer. Refresh tabs after updating.
+4. Click the version indicator to compare both components. **Check now** queries GitHub. If you have 1.0.54 or earlier, install the latest companion manually once. For future releases choose **Update now** or **Remind me later** (24 hours). **Settings → Updates** can install verified updates and restart automatically. This is off by default. OS permission prompts may still appear. Chrome handles Web Store updates separately. Store approval can take longer. Refresh tabs after updating.
 5. Open **What’s new** for highlights. The blue dot clears after reading. If a release check fails, the last successful result stays visible with its timestamp.
 
 ### Presets, buttons and schedules
 
-Open **Manual** in the extension or **Custom** in the companion. The preview updates while you type. **Save preset** saves the title, details, artwork, buttons and duration locally. Saving the same title replaces that preset. Choose a preset to edit it, or click its **Use** button to publish immediately.
+Open **Custom** in the extension or companion. The preview updates while you type. **Save preset** saves the title, details, artwork, buttons and duration locally. Saving the same title replaces that preset. Choose a preset to edit it, or click its **Use** button to publish immediately.
 
 Under **Buttons and timing**, add up to two labels and public HTTPS destinations. Set a duration in minutes for automatic expiration. **Set status** starts immediately. **Schedule status** queues one start in local time per app and replaces its previous pending start. Use **Cancel schedule** to remove it.
 
@@ -157,7 +172,7 @@ On macOS use Command instead of Ctrl and Option for Alt. Record selector and set
 
 Star a source or preset under **Favorites**. Recent picks in this menu are shown first after favorites. In the source rules editor, choose a website or desktop app and enter an automatic profile such as Studying. Save the rule. The profile replaces detected details while the source is shared. Name-only and blocked rules take priority.
 
-The 40 configured sites use page-specific or shared detectors. Artwork depends on public metadata and Discord’s ability to fetch it. If no usable image is provided, the companion sends a public repository icon. Unknown desktop apps use a generic icon. Set a custom icon in the source rule to override it. Desktop detection must be enabled in settings and depends on operating system window access.
+The 40 built-in integrations use page-specific or shared detectors. Artwork depends on public metadata and Discord’s ability to fetch it. If no usable image is provided, the companion sends a public repository icon. Unknown desktop apps use a generic icon. Set a custom icon in the source rule to override it. Desktop detection must be enabled in settings and depends on operating system window access.
 
 ### Windows startup
 

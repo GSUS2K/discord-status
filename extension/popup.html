@@ -696,6 +696,7 @@
   <link rel="stylesheet" href="artwork.css">
   <link rel="stylesheet" href="release.css">
   <link rel="stylesheet" href="quick.css">
+  <link rel="stylesheet" href="extra-sites.css">
 </head>
 <body>
   <main class="shell">
@@ -728,18 +729,20 @@
       <div class="source-actions">
       <div id="selectedTabLabel" class="selected-tab-label">Selected tab: Auto</div>
       <div class="actions">
+        <button class="action-btn" id="chooseTabBtn">Pin tab</button>
         <button class="action-btn" id="refreshBtn">Refresh</button>
         <button class="action-btn danger" id="clearBtn">Clear</button>
       </div>
       </div>
     </section>
 
+    <section id="extraSite" class="section" hidden></section>
     <div id="releaseHub"></div>
     <section class="section mode-section">
       <div class="section-title">Mode</div>
       <div class="mode-selector">
         <button class="mode-btn active" data-mode="auto">Auto Detect</button>
-        <button class="mode-btn" data-mode="manual">Manual</button>
+        <button class="mode-btn" data-mode="manual">Custom</button>
       </div>
       <div class="pick-selector" id="autoPickSection">
         <button class="pick-btn active" data-auto-pick-mode="smart">Smart Auto</button>
@@ -775,8 +778,8 @@
 
     <section class="section activity-section">
       <div class="section-head">
-        <div class="section-title">Detected Tabs</div>
-        <button id="clearSelectionBtn" class="mini-btn">Auto pick</button>
+        <div class="section-title">Pin one tab</div>
+        <button id="clearSelectionBtn" class="mini-btn">Return to Auto</button>
       </div>
       <input id="activitySearchInput" class="search-field" type="search" placeholder="Search activity to show in Discord">
       <div id="tabList" class="tab-list">
@@ -832,6 +835,7 @@
   </section>
 
   <div id="toastRoot" class="toast-root"></div>
+  <script src="extra-sites-ui.js"></script>
   <script src="popup.js"></script>
   <script src="studio.js"></script>
   <script src="artwork.js"></script>

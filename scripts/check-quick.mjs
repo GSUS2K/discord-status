@@ -11,7 +11,7 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
   const native = page.startsWith('tauri');
   const { window: w } = new JSDOM(read(page+'.html'), { url:'https://local.test/', runScripts:'outside-only' });
   const q = s => w.document.querySelector(s);
-  const state = { backend:'online', discord:'connected', companionVersion:'1.0.55', extensionVersion:'1.0.55',
+  const state = { backend:'online', discord:'connected', companionVersion:'1.0.56', extensionVersion:'1.0.56',
     extensionConnected:true, backendStatus:'connected', discordRpcStatus:'connected', activities:[], enabled:true };
   const actions = [];
   w.HTMLDialogElement.prototype.showModal = function(){ this.open = true; };
@@ -86,7 +86,7 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
     assert(q('#offer').hidden);
     assert(!q('[data-auto-install]').checked);
     w.document.hasFocus = () => true;
-    w.fetch = async () => ({ok:true,json:async()=>({tag_name:'v1.0.56',body:'New build'})});
+    w.fetch = async () => ({ok:true,json:async()=>({tag_name:'v1.0.57',body:'New build'})});
     await w.releaseHub.check(true);
     assert(!q('#offer').hidden);
     assert(!actions.includes('apply_update'));
@@ -102,7 +102,7 @@ for (const page of ['extension/popup','extension/options','tauri-ui/index','taur
     assert.equal(actions.includes('apply_update'),page.endsWith('index'));
     w.__TAURI__.core.invoke = async (action,args) => {
       assert.equal(action,'apply_update');
-      assert.equal(args.version,'1.0.56');
+      assert.equal(args.version,'1.0.57');
       throw Error('Signature rejected');
     };
     q('#applyUpdate').click();

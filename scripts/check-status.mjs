@@ -5,14 +5,14 @@ import vm from 'node:vm';
 const read = file => readFileSync(file, 'utf8');
 const manifest = JSON.parse(read('extension/manifest.json'));
 const listener = { addListener() {} };
-let receive, onNavigation;
+let receive, onNavigation, onClose;
 let report;
 const context = vm.createContext({
   URL, AbortSignal, setTimeout,
   chrome: {
     runtime: { getManifest: () => manifest, onMessage: { addListener(fn) { receive = fn; } } },
     alarms: { onAlarm: listener },
-    tabs: { onUpdated: { addListener(fn) { onNavigation = fn; } }, onRemoved: listener, onActivated: listener },
+    tabs: { onUpdated: { addListener(fn) { onNavigation = fn; } }, onRemoved: { addListener(fn) { onClose = fn; } }, onActivated: listener },
     storage: { local: { get() {}, set() {} }, onChanged: listener }
   },
   fetch: async (_url, options) => {
@@ -188,3 +188,77 @@ assert.equal(posts.at(-1).activities[0].details,'Second movie');
 assert.equal(posts.at(-1).activities[0].isPlaying,false);
 assert.equal(posts.at(-1).activities[0].sourceUrl,'https://www.netflix.com/watch/22');
 console.log('Pinned tab navigation, late detector replies and clean Netflix links passed');
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const pick = tabId => new Promise(resolve => receive({action:'selectActivityTab',tabId},{},resolve));
+run("activityRegistry[9] = {...activityRegistry[8],id:'tab:9',tabId:9,details:'Other movie',isPlaying:true}");
+assert((await pick(8)).ok);
+run("activeTabId = 9; applyBestActivity()");
+await tick();
+assert.equal(run('currentActivity.tabId'),8);
+assert.equal(posts.at(-1).selectedActivityId,'tab:8');
+onClose(8);
+await tick();
+assert.equal(run('selectedTabId'),null);
+assert.equal(run('currentActivity.tabId'),9);
+assert.equal((await sendFromTab(first)).ok,false);
+assert(!run('activityRegistry[8]'));
+assert(!posts.at(-1).activities.some(a=>a.tabId===8));
+run("activeTabId=null; activityRegistry[10]={...activityRegistry[9],id:'tab:10',tabId:10,lastSeen:Date.now()+2000}");
+assert.equal(context.pickAutoActivity().tabId,9);
+assert((await send({title:'Twest',message:'hi',submessage:'o'})).ok);
+assert.equal(posts.at(-1).selectionIntent,'choose');
+onClose(10);
+await tick();
+assert.equal(posts.at(-1).selectionIntent,'inventory');
+assert.equal(run('currentActivity.activityName'),'Twest');
+await pick(null);
+await tick();
+assert.equal(posts.at(-1).selectionIntent,'choose');
+assert.equal(posts.at(-1).selectedActivityId,null);
+assert.equal(run('currentActivity.tabId'),9);
+const closing = [];
+context.fetch = async (url,options) => {
+  if (options.method === 'POST') closing.push(url);
+  return {ok:true,json:async()=>({discord_rpc:'connected'})};
+};
+onClose(9);
+await tick();
+assert.equal(run('currentActivity'),null);
+assert(closing.at(-1).endsWith('/api/clear-activity'));
+console.log('Pin, background updates, custom status, Auto, late messages and final tab closure passed');
+
+// A delayed health reply for a previous pin must not override a later custom click.
+let releaseHealth;
+context.fetch = async (url,options) => {
+  if (options.method === 'POST') return {ok:true,status:200};
+  return new Promise(resolve => { releaseHealth = () => resolve({ok:true,json:async()=>({
+    discord_rpc:'connected',selected_activity_id:'tab:22',last_activity:{id:'tab:22'}
+  })}); });
+};
+const staleHealth = context.refreshBackendHealth();
+await send({title:'Twest',message:'hi',submessage:'o'});
+releaseHealth();
+await staleHealth;
+assert.equal(run('currentActivity.activityName'),'Twest');
+assert.equal(run('selectedTabId'),null);
+const ordered = [];
+let finishFirst;
+context.fetch = async (_,options) => {
+  ordered.push(JSON.parse(options.body).activities[0].activityName);
+  if (ordered.length===1) await new Promise(resolve=>{finishFirst=resolve;});
+  return {ok:true,status:200};
+};
+const older = send({title:'First'});
+const newer = send({title:'Second'});
+await tick();
+assert.deepEqual(ordered,['First']);
+finishFirst();
+await Promise.all([older,newer]);
+assert.deepEqual(ordered,['First','Second']);
+assert.equal(run('currentActivity.activityName'),'Second');
+run("activityRegistry={1:{tabId:1,lastSeen:Date.now(),isPlaying:false},2:{tabId:2,lastSeen:Date.now(),isPlaying:true}}; activeTabId=1; autoPickMode='smart'");
+assert.equal(context.pickAutoActivity().tabId,2);
+run("autoPickMode='active'");
+assert.equal(context.pickAutoActivity().tabId,1);
+console.log('Delayed health, rapid custom clicks, Smart Auto and Active Tab Only passed');

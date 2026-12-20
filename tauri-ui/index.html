@@ -450,7 +450,7 @@
     <section class="header"><div class="brand-lockup"><img class="logo" src="icon128.png" alt=""><div><h1>Discord Status Companion</h1><div class="subtle">Current activity</div></div></div><button id="reconnect" class="header-action" type="button">Reconnect</button><button id="settings" class="header-action" type="button">Settings</button></section>
     <section class="content">
       <section class="connection-bar"><div id="backend" class="value"><span class="dot warn"></span>Checking</div><div id="discord" class="value"><span class="dot warn"></span>Checking</div></section>
-      <section class="card activity"><div id="currentArtwork" class="activity-art-placeholder fallback"><img src="icon128.png" alt=""></div><div class="activity-copy"><div class="label">SHOWING IN DISCORD</div><div id="activity" class="activity-title">Choose an activity</div><div id="activityMeta" class="activity-meta">Open a supported source or use the selector</div><div id="rpcError" class="subtle error"></div></div></section>
+      <section class="card activity"><div id="currentArtwork" class="activity-art-placeholder fallback"><img src="icon128.png" alt=""></div><div class="activity-copy"><div class="label">SENT TO DISCORD</div><div id="activity" class="activity-title">Choose an activity</div><div id="activityMeta" class="activity-meta">Open a supported source or use the selector</div><div id="rpcError" class="subtle error"></div></div></section>
       <button id="selector" class="select-action" type="button"><strong>Select activity</strong><span id="selectorShortcutPill" class="pill">Cmd/Ctrl + Shift + Y</span></button>
       <div id="releaseHub"></div>
       <section class="card inbox"><div class="inbox-heading"><div class="label">RECENT ACTIVITY</div><span>Choose a source</span></div><div id="activityInbox" class="inbox-list"><div class="subtle">Open a supported tab or desktop app.</div></div></section>
@@ -555,12 +555,12 @@
       setLine(backend, status.backend, 'backend');
       setLine(discord, status.discord, 'discord');
       const activities = status.activities || [];
-      const selectedId = status.currentActivityId || status.selectedActivityId || null;
+      const selectedId = status.selectedActivityId || status.currentActivityId || null;
       const current = status.privacyShield ? null : activities.find(item => item.id === selectedId) || null;
       activity.textContent = status.privacyShield ? 'Privacy shield on' : current?.activityName || current?.details || (status.lastActivity !== 'None' && status.lastActivity) || 'Choose an activity';
       document.querySelector('.activity-copy .label').textContent = status.privacyShield ? 'SHARING PAUSED'
         : status.discord !== 'connected' ? 'DISCORD OFFLINE'
-        : status.currentActivityId ? 'SHOWING IN DISCORD' : 'CURRENT ACTIVITY';
+        : status.currentActivityId ? 'SENT TO DISCORD' : 'CURRENT ACTIVITY';
       const currentMeta = current?.activityName
         ? [current.details, current.state]
         : [current?.episodeLabel, current?.state, current?.platform];

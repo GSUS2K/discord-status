@@ -231,6 +231,16 @@ pub(super) fn spawn_clock(app: AppHandle, state: AppState) {
             let (due, resume) = {
                 let mut inner = state.inner.lock().unwrap();
                 expire(&mut inner, now);
+                // A browser shutdown can prevent Chrome from delivering onRemoved.
+                if !extension_seen_recent(inner.last_extension_seen.as_deref()) {
+                    inner.activity_inbox.retain(|entry| entry.tab_id.is_none());
+                    if inner.selected_activity_id.as_deref().is_some_and(|id| id.starts_with("tab:")) {
+                        inner.selected_activity_id = None;
+                    }
+                    if inner.last_activity.as_ref().is_some_and(|a| a.tab_id.is_some()) {
+                        hide(&mut inner);
+                    }
+                }
                 let waking = inner.idle && !idle;
                 if idle && !inner.idle {
                     hide(&mut inner);

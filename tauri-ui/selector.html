@@ -319,9 +319,9 @@
     <section id="list" class="list"></section>
 
     <section class="footer">
-      <span><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> select · <kbd>Esc</kbd> close</span>
+      <span id="selectionFeedback" role="status"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> select · <kbd>Esc</kbd> close</span>
       <span class="footer-actions">
-        <button id="autoMode" class="auto-button" type="button">Auto mode</button>
+        <button id="autoMode" class="auto-button" type="button">Return to Auto</button>
         <span id="shortcut">Cmd/Ctrl + Shift + Y</span>
       </span>
     </section>
@@ -435,7 +435,7 @@
         button.className = [
           'item',
           index === activeIndex ? 'active' : '',
-          item.id === status?.selectedActivityId || item.id === status?.currentActivityId ? 'selected' : ''
+          item.id === (status?.selectedActivityId || status?.currentActivityId) ? 'selected' : ''
         ].filter(Boolean).join(' ');
         button.type = 'button';
 
@@ -458,8 +458,8 @@
 
         const badge = document.createElement('span');
         badge.className = `badge${item.isActiveTab ? ' current' : ''}`;
-        const isSelected = item.id === status?.selectedActivityId || item.id === status?.currentActivityId;
-        badge.textContent = isSelected ? 'selected' : (item.isActiveTab ? 'current tab' : 'saved');
+        const isSelected = item.id === (status?.selectedActivityId || status?.currentActivityId);
+        badge.textContent = isSelected ? (status.selectedActivityId ? 'Pinned' : 'Auto') : 'Pin';
 
         copy.append(title, meta);
         button.append(media, copy, badge);
@@ -544,10 +544,11 @@
       isSelecting = true;
       try {
         status = await api.selectActivity(item.id);
+        document.getElementById('selectionFeedback').textContent = 'Pinned · ' + item.platform;
         activeIndex = Math.max(filtered.findIndex(activity => activity.id === item.id), 0);
         refreshFilter();
       } catch (error) {
-        console.warn('Selection failed', error);
+        document.getElementById('selectionFeedback').textContent = String(error);
       } finally {
         isSelecting = false;
       }
@@ -559,10 +560,11 @@
       autoMode.disabled = true;
       try {
         status = await api.selectActivity(null);
+        document.getElementById('selectionFeedback').textContent = 'Auto selection on';
         query.value = '';
         refreshFilter();
       } catch (error) {
-        console.warn('Auto mode failed', error);
+        document.getElementById('selectionFeedback').textContent = String(error);
       } finally {
         autoMode.disabled = false;
         isSelecting = false;
@@ -570,7 +572,10 @@
     }
 
     async function syncStatus() {
-      status = await api.getStatus();
+      if (isSelecting) return;
+      const latest = await api.getStatus();
+      if (isSelecting) return;
+      status = latest;
       refreshFilter();
     }
 
@@ -601,7 +606,7 @@
       event.preventDefault();
       setCustomStatus();
     });
-    autoMode.addEventListener('pointerdown', event => {
+    autoMode.addEventListener('click', event => {
       event.preventDefault();
       returnToAutoMode();
     });

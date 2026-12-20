@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/icon128.png">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="site-polish.css">
-  <link rel="stylesheet" href="tour.css?v=1054">
+  <link rel="stylesheet" href="tour.css?v=1056">
   <meta property="og:image" content="https://gsus2k.github.io/discord-status/assets/tour/03-custom.png?v=1054">
   <meta property="og:title" content="Discord Status · Rich Presence for Chrome and desktop">
   <title>Discord Status | Your activity on Discord</title>
@@ -28,7 +28,7 @@
       <div class="hero-copy reveal">
         <div class="eyebrow"><span></span>Discord Rich Presence</div>
         <h1>Choose what<br><em>Discord shows.</em></h1>
-        <p>Share activity from 40 supported sites, choose a desktop app or write a status with your own artwork. You decide when it appears.</p>
+        <p>Use 40 built-in integrations, <a href="#other-websites">approve additional websites</a>, choose a desktop app or write a status with your own artwork. You decide when it appears.</p>
         <div class="hero-actions"><a class="button primary" href="#downloads"><span class="button-icon">↓</span>Choose your download</a><a class="button secondary" href="https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd" target="_blank" rel="noopener noreferrer">Add to Chrome</a><a class="button secondary" href="https://discord.gg/86mbTq2yZX" target="_blank" rel="noopener noreferrer">Join Discord</a></div>
         <div class="hero-proof"><span><i></i>Windows, macOS, Linux</span><span id="releaseLabel">Checking latest release</span><span id="downloadCount">Open source</span></div>
       </div>
@@ -40,13 +40,13 @@
     </section>
 
     <section id="features" class="section shell">
-      <div class="section-intro reveal"><div class="eyebrow"><span></span>One status, many sources</div><h2>From a song to a study session.</h2><p>Use automatic detection for everyday activity or save a preset with your own title, artwork and buttons.</p></div>
+      <div class="section-intro reveal"><div class="eyebrow"><span></span>One status, many sources</div><h2>From a song to a study session.</h2><p>Smart Auto prefers playing media. Pin a tab or desktop app to keep sharing it when you switch windows. Choose Return to Auto to release the pin.</p></div>
       <div class="feature-grid"><article class="feature reveal"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg></div><div class="feature-number">01</div></div><h3>Media with context</h3><p>Series, episode, track, artist, playback state, progress, and source artwork when the service exposes them.</p></article><article class="feature reveal delay-1"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div><div class="feature-number">02</div></div><h3>Desktop activity</h3><p>Use the companion for VLC, approved apps, games, and custom activities without keeping a browser tab open.</p></article><article class="feature reveal delay-2"><div class="feature-top"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.8 2.8 8.2 7 10 4.2-1.8 7-5.2 7-10V6Z"/><path d="m9 12 2 2 4-5"/></svg></div><div class="feature-number">03</div></div><h3>You stay in control</h3><p>Hide titles, block sites or pause during meetings. Tap Alt in the app to reach shortcuts, favorites and themes.</p></article></div>
     </section>
 
     <section id="interfaces" class="section shell tour">
       <div class="section-intro">
-        <div class="eyebrow"><span></span>Product tour · v1.0.55</div>
+        <div class="eyebrow"><span></span>Product tour</div>
         <h2>Inside Discord Status</h2>
         <p>Explore the Chrome extension and desktop companion. The live Discord capture shows the Netflix icon, episode and playback timer. Sample activities show cover art and custom badges.</p>
       </div>
@@ -129,11 +129,21 @@
 
     <section id="setup" class="section shell setup-section">
       <div class="section-intro reveal"><div class="eyebrow"><span></span>Setup without guessing</div><h2>Three steps. Then it runs quietly.</h2></div>
-      <div class="setup-track"><article class="setup-step reveal"><span>1</span><div><h3>Install the extension</h3><p>Add Discord Status from the Chrome Web Store and pin it to the toolbar.</p></div></article><article class="setup-step reveal delay-1"><span>2</span><div><h3>Install one companion</h3><p>Choose the normal installer for your operating system below. Keep Discord desktop open.</p></div></article><article class="setup-step reveal delay-2"><span>3</span><div><h3>Choose what to show</h3><p>Use Auto for everyday use, Active Tab for tighter privacy, or Manual for full control.</p></div></article></div>
+      <div class="setup-track"><article class="setup-step reveal"><span>1</span><div><h3>Install the extension</h3><p>Add Discord Status from the Chrome Web Store and pin it to the toolbar.</p></div></article><article class="setup-step reveal delay-1"><span>2</span><div><h3>Install one companion</h3><p>Choose the normal installer for your operating system below. Keep Discord desktop open.</p></div></article><article class="setup-step reveal delay-2"><span>3</span><div><h3>Choose what to show</h3><p>Choose Smart Auto, use Pin tab for one source, or open Custom and select Set status.</p></div></article></div>
+    </section>
+
+    <section id="other-websites" class="section shell extra-guide">
+      <div class="section-intro reveal"><div class="eyebrow"><span></span>New in 1.0.56</div><h2>Share a site outside the built-in list.</h2><p>Open the extension on an eligible page and expand <strong>Other website</strong>. Choose <strong>Preview</strong> to check the text locally. You can change the name, icon and title format or show just the site name.</p></div>
+      <div class="extra-choices">
+        <article><h3>Share this tab</h3><p>Enable detection until you close the tab or leave the site. Use <strong>Pin tab</strong> to select it over another activity.</p></article>
+        <article><h3>Always share</h3><p>Approve access for future visits to this site. Titles and artwork may appear on Discord. Only allow websites you trust.</p></article>
+        <article><h3>Never share</h3><p>Block this site. To change your mind, open extension settings and choose <strong>Reset</strong> under Other websites.</p></article>
+      </div>
+      <p class="extra-note">Extra websites start off. Incognito tabs are excluded. Some protected pages and embedded players limit detection. Sensitive-page filtering cannot catch every private page.</p>
     </section>
 
     <section id="downloads" class="section shell downloads-section">
-      <div class="download-heading reveal"><div><div class="eyebrow"><span></span>Direct downloads</div><h2>Pick your system and format.</h2><p>Upgrading from 1.0.54 or earlier? Install once here. For future versions, choose Update now in the companion or enable automatic installation under Settings → Updates.</p></div><a class="store-card" href="https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd" target="_blank" rel="noopener noreferrer"><img src="assets/icon128.png" alt=""><span><small>FIRST, ADD THE</small><b>Chrome extension</b></span><strong>Open store ↗</strong></a></div>
+      <div class="download-heading reveal"><div><div class="eyebrow"><span></span>Direct downloads</div><h2>Pick your system and format.</h2><p>On 1.0.55 or later, open Settings → Updates in the companion. On older versions, install the latest package below. Chrome updates separately after store approval. Refresh open tabs after updating.</p></div><a class="store-card" href="https://chromewebstore.google.com/detail/discord-status/ekobpekegflobmheipgceigkldggkakd" target="_blank" rel="noopener noreferrer"><img src="assets/icon128.png" alt=""><span><small>FIRST, ADD THE</small><b>Chrome extension</b></span><strong>Open store ↗</strong></a></div>
       <div class="download-panel reveal delay-1">
         <div class="platform-tabs" role="tablist" aria-label="Operating system"><button class="platform-tab" type="button" data-platform="windows">Windows</button><button class="platform-tab" type="button" data-platform="macos">macOS</button><button class="platform-tab" type="button" data-platform="linux">Linux</button></div>
         <div class="platform-copy"><div><small>RECOMMENDED FOR YOU</small><h3 id="platformTitle">Windows companion</h3><p id="platformDescription">Setup is the normal choice. MSI is for managed deployment.</p></div><span id="platformVersion">Latest release</span></div>

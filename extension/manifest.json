@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Discord Status",
   "short_name": "Discord Status",
-  "version": "1.0.55",
+  "version": "1.0.56",
   "description": "Show supported tabs and media on your Discord profile with Rich Presence. Requires Discord Status Companion and Discord desktop.",
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+D" } },
@@ -11,11 +11,13 @@
     "next-preset": { "suggested_key": { "default": "Alt+Shift+N" }, "description": "Publish the next saved browser preset" }
   },
   "permissions": [
+    "activeTab",
     "tabs",
     "alarms",
     "storage",
     "scripting"
   ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "host_permissions": [
     "https://youtube.com/*",
     "https://www.youtube.com/*",
